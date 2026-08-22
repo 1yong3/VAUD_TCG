@@ -1,0 +1,3 @@
+﻿<Project>
+  <Import Project="../buildMultiTargeting/Vaudevilla.Api.props" />
+</Project>

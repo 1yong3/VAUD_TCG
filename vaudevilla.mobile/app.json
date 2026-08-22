@@ -1,0 +1,38 @@
+{
+  "expo": {
+    "name": "Vaudevilla TCG",
+    "slug": "vaudevilla-tcg",
+    "owner": "vaudevilla_tcg",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/img/vaud_icon2.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.thalism.vaudevilla.mobile"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#E6F4FE",
+        "foregroundImage": "./assets/img/vaud_icon2.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "package": "com.thalism.vaudevilla.mobile"
+    },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "backgroundColor": "#1a1025"
+    },
+    "plugins": [
+      "expo-font",
+      "expo-audio",
+      "expo-asset"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "7ea4ab50-f218-48cc-84f5-05e3ceeb1034"
+      }
+    }
+  }
+}

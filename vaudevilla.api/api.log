@@ -1,0 +1,180 @@
+Compilando...
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (77ms) [Parameters=[], CommandType='Text', CommandTimeout='30']
+      SELECT COUNT(*) FROM "sqlite_master" WHERE "name" = '__EFMigrationsHistory' AND "type" = 'table';
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (0ms) [Parameters=[], CommandType='Text', CommandTimeout='30']
+      SELECT COUNT(*) FROM "sqlite_master" WHERE "name" = '__EFMigrationsHistory' AND "type" = 'table';
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (0ms) [Parameters=[], CommandType='Text', CommandTimeout='30']
+      SELECT "MigrationId", "ProductVersion"
+      FROM "__EFMigrationsHistory"
+      ORDER BY "MigrationId";
+info: Microsoft.EntityFrameworkCore.Migrations[20405]
+      No migrations were applied. The database is already up to date.
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (0ms) [Parameters=[], CommandType='Text', CommandTimeout='30']
+      SELECT EXISTS (
+          SELECT 1
+          FROM "Cards" AS "c")
+info: Microsoft.Hosting.Lifetime[14]
+      Now listening on: http://0.0.0.0:5000
+info: Microsoft.Hosting.Lifetime[0]
+      Application started. Press Ctrl+C to shut down.
+info: Microsoft.Hosting.Lifetime[0]
+      Hosting environment: Development
+info: Microsoft.Hosting.Lifetime[0]
+      Content root path: /home/yong/Documentos/teste tcg/vaudevilla-main-app/vaudevilla.api
+fail: Microsoft.AspNetCore.Diagnostics.DeveloperExceptionPageMiddleware[1]
+      An unhandled exception has occurred while executing the request.
+      Microsoft.AspNetCore.Http.BadHttpRequestException: Failed to bind parameter "Guid userId" from "Convidado_525".
+         at lambda_method178(Closure, Object, HttpContext)
+         at Microsoft.AspNetCore.Authorization.AuthorizationMiddleware.Invoke(HttpContext context)
+         at Microsoft.AspNetCore.Diagnostics.DeveloperExceptionPageMiddlewareImpl.Invoke(HttpContext context)
+fail: Microsoft.AspNetCore.Diagnostics.DeveloperExceptionPageMiddleware[1]
+      An unhandled exception has occurred while executing the request.
+      Microsoft.AspNetCore.Http.BadHttpRequestException: Failed to bind parameter "Guid userId" from "Convidado_525".
+         at lambda_method178(Closure, Object, HttpContext)
+         at Microsoft.AspNetCore.Authorization.AuthorizationMiddleware.Invoke(HttpContext context)
+         at Microsoft.AspNetCore.Diagnostics.DeveloperExceptionPageMiddlewareImpl.Invoke(HttpContext context)
+fail: Microsoft.AspNetCore.Diagnostics.DeveloperExceptionPageMiddleware[1]
+      An unhandled exception has occurred while executing the request.
+      Microsoft.AspNetCore.Http.BadHttpRequestException: Failed to bind parameter "Guid userId" from "Convidado_525".
+         at lambda_method178(Closure, Object, HttpContext)
+         at Microsoft.AspNetCore.Authorization.AuthorizationMiddleware.Invoke(HttpContext context)
+         at Microsoft.AspNetCore.Diagnostics.DeveloperExceptionPageMiddlewareImpl.Invoke(HttpContext context)
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (50ms) [Parameters=[], CommandType='Text', CommandTimeout='30']
+      SELECT "c"."Id", "c"."Description", "c"."Name", "c"."Type", "c"."Charisma", "c"."Class", "c"."ClassDisplay", "c"."Fame", "c"."HeroCard_Image", "c"."Improv", "c"."Technique"
+      FROM "Cards" AS "c"
+      WHERE "c"."Type" = 0
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (0ms) [Parameters=[], CommandType='Text', CommandTimeout='30']
+      SELECT "c"."Id", "c"."Description", "c"."Name", "c"."Type", "c"."BonusC", "c"."BonusF", "c"."BonusI", "c"."BonusT"
+      FROM "Cards" AS "c"
+      WHERE "c"."Type" = 1
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (0ms) [Parameters=[], CommandType='Text', CommandTimeout='30']
+      SELECT "c"."Id", "c"."Description", "c"."Name", "c"."Type", "c"."Fx", "c"."Image"
+      FROM "Cards" AS "c"
+      WHERE "c"."Type" = 2
+fail: Microsoft.AspNetCore.Diagnostics.DeveloperExceptionPageMiddleware[1]
+      An unhandled exception has occurred while executing the request.
+      Microsoft.AspNetCore.Http.BadHttpRequestException: Failed to bind parameter "Guid userId" from "Convidado_525".
+         at lambda_method178(Closure, Object, HttpContext)
+         at Microsoft.AspNetCore.Authorization.AuthorizationMiddleware.Invoke(HttpContext context)
+         at Microsoft.AspNetCore.Diagnostics.DeveloperExceptionPageMiddlewareImpl.Invoke(HttpContext context)
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (0ms) [Parameters=[], CommandType='Text', CommandTimeout='30']
+      SELECT "c"."Id", "c"."Description", "c"."Name", "c"."Type", "c"."Charisma", "c"."Class", "c"."ClassDisplay", "c"."Fame", "c"."HeroCard_Image", "c"."Improv", "c"."Technique"
+      FROM "Cards" AS "c"
+      WHERE "c"."Type" = 0
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (0ms) [Parameters=[], CommandType='Text', CommandTimeout='30']
+      SELECT "c"."Id", "c"."Description", "c"."Name", "c"."Type", "c"."BonusC", "c"."BonusF", "c"."BonusI", "c"."BonusT"
+      FROM "Cards" AS "c"
+      WHERE "c"."Type" = 1
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (0ms) [Parameters=[], CommandType='Text', CommandTimeout='30']
+      SELECT "c"."Id", "c"."Description", "c"."Name", "c"."Type", "c"."Fx", "c"."Image"
+      FROM "Cards" AS "c"
+      WHERE "c"."Type" = 2
+fail: Microsoft.AspNetCore.Diagnostics.DeveloperExceptionPageMiddleware[1]
+      An unhandled exception has occurred while executing the request.
+      Microsoft.AspNetCore.Http.BadHttpRequestException: Failed to bind parameter "Guid userId" from "Convidado_41".
+         at lambda_method178(Closure, Object, HttpContext)
+         at Microsoft.AspNetCore.Authorization.AuthorizationMiddleware.Invoke(HttpContext context)
+         at Microsoft.AspNetCore.Diagnostics.DeveloperExceptionPageMiddlewareImpl.Invoke(HttpContext context)
+fail: Microsoft.AspNetCore.Diagnostics.DeveloperExceptionPageMiddleware[1]
+      An unhandled exception has occurred while executing the request.
+      Microsoft.AspNetCore.Http.BadHttpRequestException: Failed to bind parameter "Guid userId" from "Convidado_41".
+         at lambda_method178(Closure, Object, HttpContext)
+         at Microsoft.AspNetCore.Authorization.AuthorizationMiddleware.Invoke(HttpContext context)
+         at Microsoft.AspNetCore.Diagnostics.DeveloperExceptionPageMiddlewareImpl.Invoke(HttpContext context)
+info: Vaudevilla.Api.Hubs.GameHub[0]
+      PassPhase: match=match-cece6e1ed12049729b0748ae99f53fdd, phase=Prep1B, turn=b, err=(null), isAI=False
+info: Vaudevilla.Api.Hubs.GameHub[0]
+      PassPhase: match=match-cece6e1ed12049729b0748ae99f53fdd, phase=Prep2A, turn=a, err=(null), isAI=False
+info: Vaudevilla.Api.Hubs.GameHub[0]
+      PassPhase: match=match-cece6e1ed12049729b0748ae99f53fdd, phase=Prep2B, turn=b, err=(null), isAI=False
+info: Vaudevilla.Api.Hubs.GameHub[0]
+      PassPhase: match=match-cece6e1ed12049729b0748ae99f53fdd, phase=Sabotage, turn=a, err=(null), isAI=False
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (46ms) [Parameters=[], CommandType='Text', CommandTimeout='30']
+      SELECT "c"."Id", "c"."Description", "c"."Name", "c"."Type", "c"."Charisma", "c"."Class", "c"."ClassDisplay", "c"."Fame", "c"."HeroCard_Image", "c"."Improv", "c"."Technique"
+      FROM "Cards" AS "c"
+      WHERE "c"."Type" = 0
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (0ms) [Parameters=[], CommandType='Text', CommandTimeout='30']
+      SELECT "c"."Id", "c"."Description", "c"."Name", "c"."Type", "c"."BonusC", "c"."BonusF", "c"."BonusI", "c"."BonusT"
+      FROM "Cards" AS "c"
+      WHERE "c"."Type" = 1
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (0ms) [Parameters=[], CommandType='Text', CommandTimeout='30']
+      SELECT "c"."Id", "c"."Description", "c"."Name", "c"."Type", "c"."Fx", "c"."Image"
+      FROM "Cards" AS "c"
+      WHERE "c"."Type" = 2
+info: Vaudevilla.Api.Hubs.GameHub[0]
+      PassPhase: match=match-a85110ef030c4e91a1328b70a1f95623, phase=Prep1B, turn=b, err=(null), isAI=False
+info: Vaudevilla.Api.Hubs.GameHub[0]
+      PassPhase: match=match-a85110ef030c4e91a1328b70a1f95623, phase=Prep2A, turn=a, err=(null), isAI=False
+info: Vaudevilla.Api.Hubs.GameHub[0]
+      PassPhase: match=match-a85110ef030c4e91a1328b70a1f95623, phase=Prep2B, turn=b, err=(null), isAI=False
+info: Vaudevilla.Api.Hubs.GameHub[0]
+      PassPhase: match=match-a85110ef030c4e91a1328b70a1f95623, phase=Sabotage, turn=a, err=(null), isAI=False
+fail: Microsoft.AspNetCore.Diagnostics.DeveloperExceptionPageMiddleware[1]
+      An unhandled exception has occurred while executing the request.
+      Microsoft.AspNetCore.Http.BadHttpRequestException: Failed to bind parameter "Guid userId" from "Convidado_41".
+         at lambda_method178(Closure, Object, HttpContext)
+         at Microsoft.AspNetCore.Authorization.AuthorizationMiddleware.Invoke(HttpContext context)
+         at Microsoft.AspNetCore.Diagnostics.DeveloperExceptionPageMiddlewareImpl.Invoke(HttpContext context)
+info: Vaudevilla.Api.Hubs.GameHub[0]
+      PassPhase: match=match-1785475257282, phase=Prep1B, turn=b, err=(null), isAI=False
+info: Vaudevilla.Api.Hubs.GameHub[0]
+      PassPhase: match=match-1785475257282, phase=Prep1B, turn=b, err=Nao e seu turno, isAI=False
+info: Vaudevilla.Api.Hubs.GameHub[0]
+      PassPhase: match=match-46fcdfffa04e4bc49c96d928118ae6ff, phase=Prep1B, turn=b, err=(null), isAI=False
+info: Vaudevilla.Api.Hubs.GameHub[0]
+      PassPhase: match=match-46fcdfffa04e4bc49c96d928118ae6ff, phase=Prep2A, turn=a, err=(null), isAI=False
+info: Vaudevilla.Api.Hubs.GameHub[0]
+      PassPhase: match=match-46fcdfffa04e4bc49c96d928118ae6ff, phase=Prep2B, turn=b, err=(null), isAI=False
+info: Vaudevilla.Api.Hubs.GameHub[0]
+      PassPhase: match=match-46fcdfffa04e4bc49c96d928118ae6ff, phase=Sabotage, turn=a, err=(null), isAI=False
+info: Vaudevilla.Api.Hubs.GameHub[0]
+      PassPhase: match=match-46fcdfffa04e4bc49c96d928118ae6ff, phase=PickA, turn=a, err=(null), isAI=False
+info: Vaudevilla.Api.Hubs.GameHub[0]
+      PassPhase: match=match-46fcdfffa04e4bc49c96d928118ae6ff, phase=PickB, turn=b, err=Nao e seu turno, isAI=False
+info: Vaudevilla.Api.Hubs.GameHub[0]
+      PassPhase: match=match-46fcdfffa04e4bc49c96d928118ae6ff, phase=PickB, turn=b, err=use PickPerformer, isAI=False
+info: Vaudevilla.Api.Hubs.GameHub[0]
+      PassPhase: match=match-8d572c7b815c4d1894f5ded3916eeeff, phase=Prep1B, turn=b, err=(null), isAI=False
+info: Vaudevilla.Api.Hubs.GameHub[0]
+      PassPhase: match=match-8d572c7b815c4d1894f5ded3916eeeff, phase=Prep2A, turn=a, err=(null), isAI=False
+info: Vaudevilla.Api.Hubs.GameHub[0]
+      PassPhase: match=match-8d572c7b815c4d1894f5ded3916eeeff, phase=Prep2B, turn=b, err=(null), isAI=False
+info: Vaudevilla.Api.Hubs.GameHub[0]
+      PassPhase: match=match-8d572c7b815c4d1894f5ded3916eeeff, phase=Sabotage, turn=a, err=(null), isAI=False
+info: Vaudevilla.Api.Hubs.GameHub[0]
+      PassPhase: match=match-8d572c7b815c4d1894f5ded3916eeeff, phase=Sabotage, turn=a, err=WAITING, isAI=False
+info: Vaudevilla.Api.Hubs.GameHub[0]
+      PassPhase: match=match-8d572c7b815c4d1894f5ded3916eeeff, phase=Sabotage, turn=a, err=WAITING, isAI=False
+info: Vaudevilla.Api.Hubs.GameHub[0]
+      PassPhase: match=match-8d572c7b815c4d1894f5ded3916eeeff, phase=Sabotage, turn=a, err=Nao e seu turno, isAI=False
+info: Vaudevilla.Api.Hubs.GameHub[0]
+      PassPhase: match=match-8ce11b278c824e38a3a29ca80623b0c2, phase=Prep1B, turn=b, err=(null), isAI=False
+info: Vaudevilla.Api.Hubs.GameHub[0]
+      PassPhase: match=match-8ce11b278c824e38a3a29ca80623b0c2, phase=Prep2A, turn=a, err=(null), isAI=False
+info: Vaudevilla.Api.Hubs.GameHub[0]
+      PassPhase: match=match-8ce11b278c824e38a3a29ca80623b0c2, phase=Prep2B, turn=b, err=(null), isAI=False
+info: Vaudevilla.Api.Hubs.GameHub[0]
+      PassPhase: match=match-8ce11b278c824e38a3a29ca80623b0c2, phase=Sabotage, turn=a, err=(null), isAI=False
+info: Vaudevilla.Api.Hubs.GameHub[0]
+      PassPhase: match=match-8ce11b278c824e38a3a29ca80623b0c2, phase=PickA, turn=a, err=(null), isAI=False
+info: Vaudevilla.Api.Hubs.GameHub[0]
+      PassPhase: match=match-8ce11b278c824e38a3a29ca80623b0c2, phase=PickA, turn=a, err=Nao e seu turno, isAI=False
+info: Vaudevilla.Api.Hubs.GameHub[0]
+      PassPhase: match=match-8ce11b278c824e38a3a29ca80623b0c2, phase=PickB, turn=b, err=Nao e seu turno, isAI=False
+info: Vaudevilla.Api.Hubs.GameHub[0]
+      PassPhase: match=match-8ce11b278c824e38a3a29ca80623b0c2, phase=Chain, turn=b, err=(null), isAI=False
+info: Microsoft.Hosting.Lifetime[0]
+      Application is shutting down...

@@ -1,0 +1,14 @@
+node_modules/
+.expo/
+.claude/
+dist/
+inspect/
+android_backup/
+assets/img/img_cards(naousar)/
+
+*.zip
+*.rar
+*.7z
+
+.git/
+
