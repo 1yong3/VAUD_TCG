@@ -7,7 +7,7 @@ export const COLORS = {
   accent: '#f0c84a',
 
   cardBackground: '#3a2a20',
-  eventBackground: '#2a1010',
+  sabotageBackground: '#2a1010',
 
   text: '#f0e6d3',
   textDark: '#0d0a08',

@@ -3,6 +3,7 @@ import { TouchableOpacity, Text, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COLORS } from '../theme/theme';
 import { setMusicMuted, isMusicMuted, onMuteChange } from '../utils/BackgroundMusic';
+import { S } from '../utils/responsive';
 
 const MuteButton = ({ style }) => {
   const insets = useSafeAreaInsets();

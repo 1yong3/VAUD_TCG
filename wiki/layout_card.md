@@ -11,10 +11,10 @@ Identidade Visual: Elas devem ter o formato e a textura de Ingressos Antigos de 
 Informações Visuais:
 Elas não precisam ter os 4 atributos. Precisam ter números GIGANTES de modificadores (ex: um enorme +3 🌟 e um -1 🔧).
 No Tabuleiro: Quando você joga um Público em um Herói no tabuleiro, a interface deve "esconder" a carta de Público embaixo do Herói, deixando para fora apenas a borda lateral mostrando o "ticket" com o bônus, para não poluir o palco.
-3. Eventos (A Magia Negra / Sabotagem)
+3. Sabotagens (A Magia Negra / Sabotagem)
 Formato: Quadrado ou com Bordas Rasgadas/Irregulares.
 Identidade Visual: Podem parecer Telegramas de Bastidores antigos ou "Cartas de Tarô" obscuras. A arte deve ser focada em ação e caos (uma Torta voando, tomates esmagados, uma corda cortada). As cores da borda devem ser mais escuras (um vermelho vinho ou preto) para sinalizar perigo/ataque.
 Informações Visuais:
 Zero atributos. Apenas o Nome, uma arte super expressiva e uma caixa de texto clara com o efeito da sabotagem.
 Como essas cartas só podem ser jogadas na Fase 2 (Sabotagem), elas podem emitir um leve "brilho vermelho" na mão do jogador quando a Fase 2 começar, indicando "É a hora delas!".
-Dessa forma, ao olhar para a mão contendo 5 cartas, o jogador vê 2 retângulos em pé (Heróis), 2 retângulos deitados (Ingressos/Público) e 1 carta quadrada e escura (Evento). Em 1 segundo, o cérebro dele já sabe exatamente as ferramentas que ele tem à disposição para o cronômetro!
+Dessa forma, ao olhar para a mão contendo 5 cartas, o jogador vê 2 retângulos em pé (Heróis), 2 retângulos deitados (Ingressos/Público) e 1 carta quadrada e escura (Sabotagem). Em 1 segundo, o cérebro dele já sabe exatamente as ferramentas que ele tem à disposição para o cronômetro!

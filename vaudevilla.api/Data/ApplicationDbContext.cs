@@ -15,7 +15,7 @@ namespace Vaudevilla.Api.Data
         public DbSet<Card> Cards { get; set; }
         public DbSet<HeroCard> HeroCards { get; set; }
         public DbSet<PublicCard> PublicCards { get; set; }
-        public DbSet<EventCard> EventCards { get; set; }
+        public DbSet<SabotageCard> SabotageCards { get; set; }
         public DbSet<DeckCard> DeckCards { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -27,7 +27,7 @@ namespace Vaudevilla.Api.Data
                 .HasDiscriminator<CardType>("Type")
                 .HasValue<HeroCard>(CardType.Hero)
                 .HasValue<PublicCard>(CardType.Public)
-                .HasValue<EventCard>(CardType.Event);
+                .HasValue<SabotageCard>(CardType.Sabotage);
         }
     }
 }

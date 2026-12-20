@@ -15,8 +15,8 @@ public class RoomManager
         public string P2Name { get; set; } = "";
         public List<string> P1Deck { get; set; } = new();
         public List<string> P2Deck { get; set; } = new();
-        public List<string> P1Events { get; set; } = new();
-        public List<string> P2Events { get; set; } = new();
+        public List<string> P1Sabotages { get; set; } = new();
+        public List<string> P2Sabotages { get; set; } = new();
 
         public bool IsOpen => GuestConnectionId == null;
         public bool BothDecksSubmitted => P1Deck.Count > 0 && P2Deck.Count > 0;
@@ -96,7 +96,7 @@ public class RoomManager
         return room;
     }
 
-    public string SubmitDeck(string roomId, string pid, string playerName, List<string> deckIds, List<string> eventIds)
+    public string SubmitDeck(string roomId, string pid, string playerName, List<string> deckIds, List<string> sabotageIds)
     {
         var room = GetRoom(roomId);
         if (room == null) return "Sala não encontrada";
@@ -104,13 +104,13 @@ public class RoomManager
         {
             room.P1Name = playerName;
             room.P1Deck = deckIds;
-            room.P1Events = eventIds;
+            room.P1Sabotages = sabotageIds;
         }
         else if (pid == "b")
         {
             room.P2Name = playerName;
             room.P2Deck = deckIds;
-            room.P2Events = eventIds;
+            room.P2Sabotages = sabotageIds;
         }
         else
         {

@@ -80,10 +80,10 @@ const heroisDisponiveis = [
 }
 ];
 //=======================================================
-// EVENTOS
+// SABOTAGENS
 //=======================================================
 
-const eventosDisponiveis = [
+const sabotagensDisponiveis = [
 
 {
     id:"torta_na_cara",

@@ -1,0 +1,82 @@
+
+# Dependencies
+node_modules/
+**/node_modules/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Expo
+.expo/
+.expo-shared/
+web-build/
+
+# Android build files
+**/android/.gradle/
+**/android/build/
+**/android/app/build/
+**/android/local.properties
+
+# iOS
+**/ios/Pods/
+**/ios/build/
+
+# Debug
+npm-debug.log*
+yarn-debug.log*
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.idea/
+.vscode/
+
+# Signing keys
+*.keystore
+*.jks
+*.p12
+*.pem
+
+# Python
+.venv/
+.venv-import/
+__pycache__/
+*.pyc
+
+# .NET generated files
+**/bin/
+**/obj/
+*.db
+*.db-shm
+*.db-wal
+*.bak
+
+# Local configuration
+**/appsettings.Development.json
+**/local.settings.json
+
+# Expo generated files
+**/.expo/
+**/android/.gradle/
+**/android/build/
+**/android/local.properties
+
+# Supabase temporary files
+supabase/.temp/
+
+# Local database backups
+*.db
+*.db-*
+*.bak
+*.bak_*
+*.bak_pre_reset_*
+
+# Local secrets
+.env
+.env.*
+!.env.example

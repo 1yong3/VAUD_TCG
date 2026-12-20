@@ -1,0 +1,1046 @@
+{
+  "heroes": [
+    {
+      "id": "amigo_imaginario",
+      "name": "Amigo Imaginário",
+      "class": "mimico",
+      "classDisplay": "Mímico",
+      "fame": 3,
+      "charisma": 5,
+      "improv": 3,
+      "technique": 3,
+      "contract": 2
+    },
+    {
+      "id": "balao",
+      "name": "Palhaço Balão",
+      "class": "palhaço",
+      "classDisplay": "palhaço",
+      "fame": 2,
+      "charisma": 4,
+      "improv": 4,
+      "technique": 3,
+      "contract": 2
+    },
+    {
+      "id": "bingo",
+      "name": "Bingo",
+      "class": "palhaço",
+      "classDisplay": "palhaço",
+      "fame": 2,
+      "charisma": 5,
+      "improv": 5,
+      "technique": 3,
+      "contract": 2
+    },
+    {
+      "id": "charco",
+      "name": "Charco",
+      "class": "mimico",
+      "classDisplay": "Mímico",
+      "fame": 2,
+      "charisma": 4,
+      "improv": 5,
+      "technique": 3,
+      "contract": 2
+    },
+    {
+      "id": "charlatrao",
+      "name": "Charlatrão",
+      "class": "mimico",
+      "classDisplay": "Mímico",
+      "fame": 3,
+      "charisma": 5,
+      "improv": 4,
+      "technique": 2,
+      "contract": 2
+    },
+    {
+      "id": "dama_de_diamantes",
+      "name": "Dama de Diamantes",
+      "class": "mágico",
+      "classDisplay": "mágico",
+      "fame": 5,
+      "charisma": 3,
+      "improv": 2,
+      "technique": 4,
+      "contract": 2
+    },
+    {
+      "id": "escorregadio",
+      "name": "Escorregadio",
+      "class": "mimico",
+      "classDisplay": "Mímico",
+      "fame": 2,
+      "charisma": 3,
+      "improv": 6,
+      "technique": 2,
+      "contract": 2
+    },
+    {
+      "id": "fantocheiro",
+      "name": "Fantocheiro",
+      "class": "mimico",
+      "classDisplay": "Mímico",
+      "fame": 2,
+      "charisma": 5,
+      "improv": 4,
+      "technique": 3,
+      "contract": 2
+    },
+    {
+      "id": "ferrugem",
+      "name": "Mímico Ferrugem",
+      "class": "mimico",
+      "classDisplay": "Mímico",
+      "fame": 6,
+      "charisma": 2,
+      "improv": 4,
+      "technique": 1,
+      "contract": 2
+    },
+    {
+      "id": "girassol",
+      "name": "Acrobata Girassol",
+      "class": "palhaço",
+      "classDisplay": "palhaço",
+      "fame": 3,
+      "charisma": 4,
+      "improv": 4,
+      "technique": 3,
+      "contract": 2
+    },
+    {
+      "id": "grogg",
+      "name": "Grogg",
+      "class": "mimico",
+      "classDisplay": "Mímico",
+      "fame": 3,
+      "charisma": 4,
+      "improv": 5,
+      "technique": 3,
+      "contract": 2
+    },
+    {
+      "id": "h1",
+      "name": "Palhaço Triste",
+      "class": "palhaco",
+      "classDisplay": "Palhaço",
+      "fame": 3,
+      "charisma": 4,
+      "improv": 2,
+      "technique": 1,
+      "contract": 2
+    },
+    {
+      "id": "h10",
+      "name": "Palhaço Jovial",
+      "class": "palhaco",
+      "classDisplay": "Palhaço",
+      "fame": 2,
+      "charisma": 4,
+      "improv": 3,
+      "technique": 1,
+      "contract": 2
+    },
+    {
+      "id": "h2",
+      "name": "Palhaço Alegre",
+      "class": "palhaco",
+      "classDisplay": "Palhaço",
+      "fame": 4,
+      "charisma": 3,
+      "improv": 1,
+      "technique": 2,
+      "contract": 2
+    },
+    {
+      "id": "h3",
+      "name": "Mágico Ilusionista",
+      "class": "magico",
+      "classDisplay": "Mágico",
+      "fame": 2,
+      "charisma": 3,
+      "improv": 4,
+      "technique": 1,
+      "contract": 2
+    },
+    {
+      "id": "h4",
+      "name": "Mágico Mistério",
+      "class": "magico",
+      "classDisplay": "Mágico",
+      "fame": 2,
+      "charisma": 2,
+      "improv": 4,
+      "technique": 4,
+      "contract": 2
+    },
+    {
+      "id": "h5",
+      "name": "Mimíco Silêncio",
+      "class": "mimico",
+      "classDisplay": "Mimico",
+      "fame": 2,
+      "charisma": 4,
+      "improv": 3,
+      "technique": 3,
+      "contract": 2
+    },
+    {
+      "id": "h6",
+      "name": "Mimo Expressão",
+      "class": "mimo",
+      "classDisplay": "Mimo",
+      "fame": 2,
+      "charisma": 1,
+      "improv": 4,
+      "technique": 3,
+      "contract": 2
+    },
+    {
+      "id": "h7",
+      "name": "Palhaço Trapalhão",
+      "class": "palhaco",
+      "classDisplay": "Palhaço",
+      "fame": 3,
+      "charisma": 1,
+      "improv": 4,
+      "technique": 2,
+      "contract": 2
+    },
+    {
+      "id": "h8",
+      "name": "Mágico Grandioso",
+      "class": "magico",
+      "classDisplay": "Mágico",
+      "fame": 4,
+      "charisma": 2,
+      "improv": 1,
+      "technique": 3,
+      "contract": 2
+    },
+    {
+      "id": "h9",
+      "name": "Mimo Estátua",
+      "class": "mimo",
+      "classDisplay": "Mimo",
+      "fame": 1,
+      "charisma": 3,
+      "improv": 2,
+      "technique": 4,
+      "contract": 2
+    },
+    {
+      "id": "hipnotizador_amador",
+      "name": "Hipnotizador Amador",
+      "class": "mágico",
+      "classDisplay": "mágico",
+      "fame": 3,
+      "charisma": 4,
+      "improv": 2,
+      "technique": 5,
+      "contract": 2
+    },
+    {
+      "id": "magico_do_confete",
+      "name": "Mágico de Confete",
+      "class": "mágico",
+      "classDisplay": "mágico",
+      "fame": 3,
+      "charisma": 4,
+      "improv": 3,
+      "technique": 4,
+      "contract": 2
+    },
+    {
+      "id": "malabares_encantador",
+      "name": "Malabares Encantador",
+      "class": "palhaço",
+      "classDisplay": "palhaço",
+      "fame": 3,
+      "charisma": 2,
+      "improv": 5,
+      "technique": 4,
+      "contract": 2
+    },
+    {
+      "id": "mandrake",
+      "name": "Mandrake",
+      "class": "mágico",
+      "classDisplay": "mágico",
+      "fame": 5,
+      "charisma": 4,
+      "improv": 2,
+      "technique": 4,
+      "contract": 2
+    },
+    {
+      "id": "menino_sonhador",
+      "name": "Menino Sonhador",
+      "class": "mimico",
+      "classDisplay": "Mímico",
+      "fame": 2,
+      "charisma": 6,
+      "improv": 4,
+      "technique": 2,
+      "contract": 2
+    },
+    {
+      "id": "pedro",
+      "name": "Pedro",
+      "class": "mimico",
+      "classDisplay": "Mímico",
+      "fame": 2,
+      "charisma": 6,
+      "improv": 4,
+      "technique": 3,
+      "contract": 2
+    },
+    {
+      "id": "pequeno_artista",
+      "name": "Pequeno Artista",
+      "class": "mimico",
+      "classDisplay": "Mímico",
+      "fame": 3,
+      "charisma": 5,
+      "improv": 3,
+      "technique": 3,
+      "contract": 2
+    },
+    {
+      "id": "pipoca",
+      "name": "Palhaça Pipoca",
+      "class": "palhaço",
+      "classDisplay": "palhaço",
+      "fame": 4,
+      "charisma": 5,
+      "improv": 3,
+      "technique": 2,
+      "contract": 2
+    },
+    {
+      "id": "rubi",
+      "name": "Ilusionista Rubi",
+      "class": "mágico",
+      "classDisplay": "mágico",
+      "fame": 3,
+      "charisma": 5,
+      "improv": 2,
+      "technique": 4,
+      "contract": 2
+    },
+    {
+      "id": "sombras",
+      "name": "Mestre das Sombras",
+      "class": "mágico",
+      "classDisplay": "mágico",
+      "fame": 3,
+      "charisma": 2,
+      "improv": 4,
+      "technique": 5,
+      "contract": 2
+    },
+    {
+      "id": "sorriso_silencioso",
+      "name": "Sorriso Silencioso",
+      "class": "mimico",
+      "classDisplay": "Mímico",
+      "fame": 3,
+      "charisma": 5,
+      "improv": 2,
+      "technique": 4,
+      "contract": 2
+    },
+    {
+      "id": "tagarela",
+      "name": "Tagarela",
+      "class": "mimico",
+      "classDisplay": "Mímico",
+      "fame": 3,
+      "charisma": 5,
+      "improv": 4,
+      "technique": 2,
+      "contract": 2
+    },
+    {
+      "id": "wwe_mimico",
+      "name": "wwe_mimico",
+      "class": "mimico",
+      "classDisplay": "Mímico",
+      "fame": 3,
+      "charisma": 3,
+      "improv": 4,
+      "technique": 4,
+      "contract": 2
+    }
+  ],
+  "publics": [
+    {
+      "id": "a1",
+      "name": "Fã Entusiasta",
+      "f": 2,
+      "c": 0,
+      "i": 0,
+      "t": 0
+    },
+    {
+      "id": "a10",
+      "name": "Fã Clube",
+      "f": 1,
+      "c": 2,
+      "i": -2,
+      "t": -1
+    },
+    {
+      "id": "a11",
+      "name": "Fotógrafo",
+      "f": 1,
+      "c": 0,
+      "i": 0,
+      "t": 0
+    },
+    {
+      "id": "a12",
+      "name": "Admirador Secreto",
+      "f": 0,
+      "c": 1,
+      "i": 0,
+      "t": 1
+    },
+    {
+      "id": "a13",
+      "name": "Coringa da Plateia",
+      "f": 1,
+      "c": 1,
+      "i": 1,
+      "t": 0
+    },
+    {
+      "id": "a14",
+      "name": "Veterano",
+      "f": 2,
+      "c": 0,
+      "i": 0,
+      "t": 1
+    },
+    {
+      "id": "a15",
+      "name": "Celebridade",
+      "f": 1,
+      "c": 2,
+      "i": 0,
+      "t": 0
+    },
+    {
+      "id": "a2",
+      "name": "Crítico de Arte",
+      "f": 0,
+      "c": 0,
+      "i": 0,
+      "t": 2
+    },
+    {
+      "id": "a3",
+      "name": "Plateia Animada",
+      "f": 0,
+      "c": 2,
+      "i": 0,
+      "t": 0
+    },
+    {
+      "id": "a4",
+      "name": "Improvisador",
+      "f": 0,
+      "c": 0,
+      "i": 2,
+      "t": -1
+    },
+    {
+      "id": "a5",
+      "name": "Fã Leal",
+      "f": 1,
+      "c": 1,
+      "i": 0,
+      "t": 0
+    },
+    {
+      "id": "a6",
+      "name": "Conhecedor",
+      "f": 0,
+      "c": 0,
+      "i": 1,
+      "t": 1
+    },
+    {
+      "id": "a7",
+      "name": "Aplaudidor",
+      "f": 2,
+      "c": 1,
+      "i": -2,
+      "t": -1
+    },
+    {
+      "id": "a8",
+      "name": "Técnico de Palco",
+      "f": 0,
+      "c": 0,
+      "i": 0,
+      "t": 1
+    },
+    {
+      "id": "a9",
+      "name": "Repórter",
+      "f": 2,
+      "c": 0,
+      "i": -2,
+      "t": 0
+    },
+    {
+      "id": "apostadores",
+      "name": "Apostadores",
+      "f": 2,
+      "c": -1,
+      "i": 0,
+      "t": 0
+    },
+    {
+      "id": "aristocratas",
+      "name": "Aristocratas",
+      "f": 2,
+      "c": 0,
+      "i": -2,
+      "t": 0
+    },
+    {
+      "id": "arruaceiros",
+      "name": "Arruaceiros",
+      "f": 0,
+      "c": 0,
+      "i": 2,
+      "t": -1
+    },
+    {
+      "id": "artistas",
+      "name": "Artistas",
+      "f": 0,
+      "c": 1,
+      "i": 2,
+      "t": 0
+    },
+    {
+      "id": "artistas_rua",
+      "name": "Artistas de Rua",
+      "f": -1,
+      "c": 0,
+      "i": 2,
+      "t": 0
+    },
+    {
+      "id": "atores",
+      "name": "Atores",
+      "f": 0,
+      "c": 1,
+      "i": 0,
+      "t": 1
+    },
+    {
+      "id": "banqueiros",
+      "name": "Banqueiros",
+      "f": 0,
+      "c": 2,
+      "i": -2,
+      "t": 0
+    },
+    {
+      "id": "boemios",
+      "name": "Boêmios",
+      "f": 0,
+      "c": 1,
+      "i": 2,
+      "t": 0
+    },
+    {
+      "id": "burgueses",
+      "name": "Burgueses",
+      "f": 3,
+      "c": 0,
+      "i": 0,
+      "t": -2
+    },
+    {
+      "id": "camelôs",
+      "name": "Camelôs",
+      "f": 0,
+      "c": 2,
+      "i": 0,
+      "t": -2
+    },
+    {
+      "id": "casais",
+      "name": "Casais",
+      "f": 0,
+      "c": 2,
+      "i": -1,
+      "t": 0
+    },
+    {
+      "id": "casal_apaixonado",
+      "name": "Casal Apaixonado",
+      "f": 0,
+      "c": 2,
+      "i": -2,
+      "t": 0
+    },
+    {
+      "id": "cientistas",
+      "name": "Cientistas",
+      "f": 0,
+      "c": -2,
+      "i": 0,
+      "t": 2
+    },
+    {
+      "id": "criancas",
+      "name": "Crianças",
+      "f": 0,
+      "c": 2,
+      "i": 0,
+      "t": -1
+    },
+    {
+      "id": "criancas_hiperativas",
+      "name": "Crianças Hiperativas",
+      "f": 0,
+      "c": 1,
+      "i": 0,
+      "t": -1
+    },
+    {
+      "id": "criancas_orfanato",
+      "name": "Crianças do Orfanato",
+      "f": 0,
+      "c": 0,
+      "i": 2,
+      "t": -1
+    },
+    {
+      "id": "criticos_ranzinzas",
+      "name": "Críticos Ranzinzas",
+      "f": 0,
+      "c": -2,
+      "i": 0,
+      "t": 2
+    },
+    {
+      "id": "estudantes",
+      "name": "Estudantes",
+      "f": -1,
+      "c": 0,
+      "i": 2,
+      "t": 0
+    },
+    {
+      "id": "familias",
+      "name": "Famílias",
+      "f": 1,
+      "c": 2,
+      "i": 0,
+      "t": 0
+    },
+    {
+      "id": "feirantes",
+      "name": "Feirantes",
+      "f": 0,
+      "c": 2,
+      "i": -1,
+      "t": 0
+    },
+    {
+      "id": "idosos",
+      "name": "Idosos",
+      "f": 0,
+      "c": 0,
+      "i": -2,
+      "t": 2
+    },
+    {
+      "id": "jogadores",
+      "name": "Jogadores",
+      "f": 2,
+      "c": 0,
+      "i": 1,
+      "t": 0
+    },
+    {
+      "id": "malandros",
+      "name": "Malandros",
+      "f": -1,
+      "c": 0,
+      "i": 3,
+      "t": 0
+    },
+    {
+      "id": "marinheiros",
+      "name": "Marinheiros",
+      "f": 1,
+      "c": 0,
+      "i": 1,
+      "t": 0
+    },
+    {
+      "id": "musicos",
+      "name": "Músicos",
+      "f": 0,
+      "c": 2,
+      "i": -1,
+      "t": 0
+    },
+    {
+      "id": "operarios",
+      "name": "Operários",
+      "f": 0,
+      "c": -1,
+      "i": 0,
+      "t": 2
+    },
+    {
+      "id": "orfanato",
+      "name": "Crianças do Orfanato",
+      "f": 0,
+      "c": 3,
+      "i": 0,
+      "t": -2
+    },
+    {
+      "id": "professores",
+      "name": "Professores",
+      "f": 0,
+      "c": 0,
+      "i": -1,
+      "t": 2
+    },
+    {
+      "id": "sonhadores",
+      "name": "Sonhadores",
+      "f": 0,
+      "c": 1,
+      "i": 1,
+      "t": 0
+    },
+    {
+      "id": "vendedores",
+      "name": "Vendedores Ambulantes",
+      "f": 0,
+      "c": 2,
+      "i": 0,
+      "t": -1
+    },
+    {
+      "id": "viajantes",
+      "name": "Viajantes",
+      "f": 1,
+      "c": 0,
+      "i": 2,
+      "t": 0
+    },
+    {
+      "id": "voluntarios",
+      "name": "Voluntários",
+      "f": -1,
+      "c": 2,
+      "i": 0,
+      "t": 0
+    }
+  ],
+  "sabotages": [
+    {
+      "id": "amizade",
+      "name": "Amizade Verdadeira",
+      "description": "Recupere um Público descartado.",
+      "fx": "rmAud"
+    },
+    {
+      "id": "bagunca_total",
+      "name": "Bagunça Total",
+      "description": "Troque Carisma e Improviso dos dois heróis até o fim do confronto.",
+      "fx": ""
+    },
+    {
+      "id": "banana_no_palco",
+      "name": "Casca de Banana",
+      "description": "O herói adversário perde -2 Técnica.",
+      "fx": "nerfT"
+    },
+    {
+      "id": "banheira_explosiva",
+      "name": "Banheira Explosiva",
+      "description": "O herói inimigo perde -3 Técnica.",
+      "fx": "nerfT"
+    },
+    {
+      "id": "brincadeira_inocente",
+      "name": "Brincadeira Inocente",
+      "description": "+2 Improviso para seu herói.",
+      "fx": "buffI"
+    },
+    {
+      "id": "caixa_misteriosa",
+      "name": "Caixa Misteriosa",
+      "description": "Compre uma carta a mais na sua proxima fase de preparação.",
+      "fx": ""
+    },
+    {
+      "id": "confete_infinito",
+      "name": "Confete Infinito",
+      "description": "Compre uma carta a mais na sua proxima Vez.",
+      "fx": ""
+    },
+    {
+      "id": "contrato_exclusivo",
+      "name": "Contrato Exclusivo",
+      "description": "O herói adversário perde 2 Fama e 1 Carisma.",
+      "fx": ""
+    },
+    {
+      "id": "coracao_gigante",
+      "name": "Coração Gigante",
+      "description": "O herói adversário perde -2 Carisma.",
+      "fx": "nerfC"
+    },
+    {
+      "id": "cortina_fumaca",
+      "name": "Cortina de Fumaça",
+      "description": "O adversário perde 2 Improviso.",
+      "fx": ""
+    },
+    {
+      "id": "croac",
+      "name": "CROAC!",
+      "description": "O herói adversário perde -2 Carisma neste confronto.",
+      "fx": "nerfC"
+    },
+    {
+      "id": "desaparecimento",
+      "name": "Desaparecimento",
+      "description": "Descarte um Público do herói adversário.",
+      "fx": ""
+    },
+    {
+      "id": "e1",
+      "name": "Vaia!",
+      "description": "Oponente +1 Vaia",
+      "fx": "boo"
+    },
+    {
+      "id": "e10",
+      "name": "Silencio",
+      "description": "Heroi oponente -2 Carisma",
+      "fx": "nerfC"
+    },
+    {
+      "id": "e2",
+      "name": "Bis!",
+      "description": "Seu heroi +2 em tudo",
+      "fx": "buffAll"
+    },
+    {
+      "id": "e3",
+      "name": "Medo de Palco",
+      "description": "Heroi oponente -1 em tudo",
+      "fx": "nerfAll"
+    },
+    {
+      "id": "e4",
+      "name": "Holofote",
+      "description": "Seu heroi +3 de Fama",
+      "fx": "buffF"
+    },
+    {
+      "id": "e5",
+      "name": "Aplausos",
+      "description": "Ganhe +1 Aplauso",
+      "fx": "applause"
+    },
+    {
+      "id": "e6",
+      "name": "Tomate!",
+      "description": "Oponente +1 Vaia",
+      "fx": "boo"
+    },
+    {
+      "id": "e7",
+      "name": "Improviso",
+      "description": "Seu heroi +3 de Improviso",
+      "fx": "buffI"
+    },
+    {
+      "id": "e8",
+      "name": "Truque Sujo",
+      "description": "Oponente perde 1 publico",
+      "fx": "rmAud"
+    },
+    {
+      "id": "e9",
+      "name": "Gran Finale",
+      "description": "Seu heroi +2 de Tecnica",
+      "fx": "buffT"
+    },
+    {
+      "id": "emocionar_plateia",
+      "name": "Emocionar a Plateia",
+      "description": "+2 Carisma e +1 Fama.",
+      "fx": "buffC"
+    },
+    {
+      "id": "espelhos",
+      "name": "Espelhos Místicos",
+      "description": "Copie os bônus de um Público adversário e substitua em um dos seu público.",
+      "fx": ""
+    },
+    {
+      "id": "fala_demais",
+      "name": "Fala Demais",
+      "description": "+2 Carisma e +1 Improviso.",
+      "fx": "buffC"
+    },
+    {
+      "id": "fantoche_falante",
+      "name": "Fantoche Falante",
+      "description": "+3 Carisma para seu herói.",
+      "fx": "buffC"
+    },
+    {
+      "id": "golpe_baixo",
+      "name": "Golpe Baixo",
+      "description": "O herói adversário perde -3 Improviso.",
+      "fx": "nerfI"
+    },
+    {
+      "id": "grande_final",
+      "name": "Grande Final",
+      "description": "Se vencer este confronto receba +1 Aplauso.",
+      "fx": "applause"
+    },
+    {
+      "id": "grande_ilusao",
+      "name": "Grande Ilusão",
+      "description": "Anule o efeito do Sabotagem adversário.",
+      "fx": "negate"
+    },
+    {
+      "id": "grande_trapaca",
+      "name": "Grande Trapaça",
+      "description": "Se vencer este confronto receba +1 Aplauso.",
+      "fx": "applause"
+    },
+    {
+      "id": "hipnose",
+      "name": "Hipnose",
+      "description": "O herói adversário perde -2 Carisma neste confronto.",
+      "fx": "nerfC"
+    },
+    {
+      "id": "historia_comovente",
+      "name": "História Comovente",
+      "description": "+2 Carisma e compre um Público.",
+      "fx": "buffC"
+    },
+    {
+      "id": "manipular_destino",
+      "name": "Manipular Destino",
+      "description": "Escolha novamente o atributo do confronto.",
+      "fx": ""
+    },
+    {
+      "id": "maos_invisiveis",
+      "name": "Mãos Invisíveis",
+      "description": "Troque um Público entre dois heróis.",
+      "fx": ""
+    },
+    {
+      "id": "nariz_vermelho",
+      "name": "Nariz Vermelho",
+      "description": "O herói adversário perde -3 de Fama neste confronto.",
+      "fx": "nerfF"
+    },
+    {
+      "id": "pegadinha",
+      "name": "Pegadinha",
+      "description": "O adversário descarta um Público proprio.",
+      "fx": "rmAud"
+    },
+    {
+      "id": "pequeno_show",
+      "name": "Pequeno Show",
+      "description": "+1 em todos os atributos neste confronto.",
+      "fx": "buffAll"
+    },
+    {
+      "id": "piada_improvisada",
+      "name": "Piada Improvisada",
+      "description": "+3 Improviso neste confronto.",
+      "fx": "buffI"
+    },
+    {
+      "id": "piada_sem_graca",
+      "name": "Piada Sem Graça",
+      "description": "O herói adversário perde -2 Fama.",
+      "fx": "nerfF"
+    },
+    {
+      "id": "publico_comprado",
+      "name": "Público Comprado",
+      "description": "+2 Fama para seu herói.",
+      "fx": "buffF"
+    },
+    {
+      "id": "risada_contagiante",
+      "name": "Risada Contagiante",
+      "description": "",
+      "fx": ""
+    },
+    {
+      "id": "sapato_gigante",
+      "name": "Sapato Gigante",
+      "description": "+2 Improviso +1 Tecnica para seu herói.",
+      "fx": "buffI"
+    },
+    {
+      "id": "show_improvisado",
+      "name": "Show Improvisado",
+      "description": "Role novamente o atributo do confronto.",
+      "fx": ""
+    },
+    {
+      "id": "sorriso_do_grogg",
+      "name": "Sorriso do Grogg",
+      "description": "Seu herói recebe +2 Carisma e +2 Improviso neste confronto.",
+      "fx": "buffC"
+    },
+    {
+      "id": "torta_na_cara",
+      "name": "Torta na Cara!",
+      "description": "Troque Técnica e Improviso dos dois heróis até o fim do confronto.",
+      "fx": ""
+    },
+    {
+      "id": "trocadilho",
+      "name": "Trocadilho",
+      "description": "+3 Improviso para seu herói.",
+      "fx": "buffI"
+    },
+    {
+      "id": "ultimo_aplauso",
+      "name": "Último Aplauso",
+      "description": "Se vencer este confronto ganhe +1 Aplauso.",
+      "fx": "applause"
+    },
+    {
+      "id": "vaudeville_hook",
+      "name": "Puxada Estratégica",
+      "description": "Descarte um Público do herói adversário.",
+      "fx": ""
+    }
+  ]
+}

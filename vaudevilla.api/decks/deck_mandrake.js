@@ -81,15 +81,15 @@ const heroisDisponiveis = [
     improviso:4,
     tecnica:5,
 
-    //efeito:"Ignora o primeiro efeito de Evento usado pelo adversário."
+    //efeito:"Ignora o primeiro efeito de Sabotagem usado pelo adversário."
 }
 
 ];
 //==================================================
-// EVENTOS
+// SABOTAGENS
 //==================================================
 
-const eventosDisponiveis=[
+const sabotagensDisponiveis=[
 
 {
 id:"hipnose",
@@ -158,7 +158,7 @@ efeito:"O herói adversário perde 2 Fama e 1 Carisma."
 id:"grande_ilusao",
 nome:"Grande Ilusão",
 
-efeito:"Anule o efeito do Evento adversário."
+efeito:"Anule o efeito do Sabotagem adversário."
 }
 
 ];

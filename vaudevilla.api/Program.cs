@@ -73,22 +73,21 @@ app.MapPost("/auth/login", async (User loginDto, ApplicationDbContext db) =>
 
 app.MapGet("/api/cards", () =>
 {
-    var heroes = HeroCardData.AllHeroIds
-        .Select(id => HeroCardData.GetHero(id))
+    var heroes = CardCatalog.HeroIds
+        .Select(id => CardCatalog.GetHero(id))
         .Where(h => h != null)
-        .Select(h => new { id = h.Value.id, name = h.Value.name, @class = h.Value.cls, classDisplay = h.Value.clss, fame = h.Value.f, charisma = h.Value.c, improv = h.Value.i, technique = h.Value.t, type = "Hero" });
+        .Select(h => new { id = h!.Value.id, name = h.Value.name, @class = h.Value.cls, classDisplay = h.Value.clss, fame = h.Value.f, charisma = h.Value.c, improv = h.Value.i, technique = h.Value.t, type = "Hero" });
 
-    var publics = AudienceCardData.AllAudienceIds
-        .Select(id => AudienceCardData.GetAudience(id))
-        .Where(a => !string.IsNullOrEmpty(a.name))
+    var publics = CardCatalog.PublicIds
+        .Select(id => CardCatalog.GetPublic(id))
         .Select(a => new { id = a.id, name = a.name, bonusF = a.f, bonusC = a.c, bonusI = a.i, bonusT = a.t, type = "Public" });
 
-    var events = EventCardData.AllEventIds
-        .Select(id => EventCardData.GetEvent(id))
+    var sabotages = CardCatalog.SabotageIds
+        .Select(id => CardCatalog.GetSabotage(id))
         .Where(e => e != null)
-        .Select(e => new { id = e.Value.id, name = e.Value.name, description = e.Value.desc, fx = e.Value.fx, type = "Event" });
+        .Select(e => new { id = e!.Value.id, name = e.Value.name, description = e.Value.desc, fx = e.Value.fx, type = "Sabotage" });
 
-    return Results.Ok(new { Heroes = heroes, Publics = publics, Events = events });
+    return Results.Ok(new { Heroes = heroes, Publics = publics, Sabotages = sabotages });
 });
 
 app.MapGet("/api/decks/{userId}", async (Guid userId, ApplicationDbContext db) =>

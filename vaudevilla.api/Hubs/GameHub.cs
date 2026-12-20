@@ -80,7 +80,7 @@ public class GameHub : Hub
         await Clients.All.SendAsync("RoomsUpdated", _roomManager.GetOpenRooms());
     }
 
-    public async Task SubmitDeck(string matchId, string playerName, List<string> deckIds, List<string>? eventIds = null)
+    public async Task SubmitDeck(string matchId, string playerName, List<string> deckIds, List<string>? sabotageIds = null)
     {
         var pid = _engine.GetMatch(matchId)?.GetPidByConnection(Context.ConnectionId) ?? "";
         if (pid == "")
@@ -89,7 +89,7 @@ public class GameHub : Hub
             return;
         }
 
-        var err = _roomManager.SubmitDeck(matchId, pid, playerName, deckIds ?? new(), eventIds ?? new());
+        var err = _roomManager.SubmitDeck(matchId, pid, playerName, deckIds ?? new(), sabotageIds ?? new());
         if (err != null)
         {
             await Clients.Caller.SendAsync("ReceiveAction", "ERROR", err);
@@ -99,10 +99,10 @@ public class GameHub : Hub
         var room = _roomManager.GetRoom(matchId);
         if (room != null && room.BothDecksSubmitted)
         {
-            var allEvents = new List<string>();
-            allEvents.AddRange(room.P1Events);
-            allEvents.AddRange(room.P2Events);
-            _engine.StartMatch(matchId, room.P1Name, room.P2Name, room.P1Deck, room.P2Deck, allEvents);
+            var allSabotages = new List<string>();
+            allSabotages.AddRange(room.P1Sabotages);
+            allSabotages.AddRange(room.P2Sabotages);
+            _engine.StartMatch(matchId, room.P1Name, room.P2Name, room.P1Deck, room.P2Deck, allSabotages);
             var match = _engine.GetMatch(matchId);
             if (match != null)
             {
@@ -120,13 +120,11 @@ public class GameHub : Hub
 
         if (match.Phase == GamePhase.Init && !_roomManager.IsRoomMatch(matchId))
         {
-            var defaultHeroes = new List<string> { "h1", "h2", "h3", "h4", "h5", "h6", "h7", "h8", "h9", "h10" };
-            var defaultAudience = new List<string> { "a1", "a2", "a3", "a5", "a6", "a7", "a8", "a9", "a10", "a15" };
             var defaultDeck = new List<string>();
-            defaultDeck.AddRange(defaultHeroes);
-            defaultDeck.AddRange(defaultAudience);
-            var defaultEvents = new List<string> { "e1","e2","e3","e4","e5","e6","e7","e8","e9","e10","eb1","eb2","eb5","eb6","em1","em8","eg4","eg7","ep1","ep4" };
-            _engine.StartMatch(matchId, match.Player1.Name ?? "Artista", match.Player2.Name ?? "A Máquina", defaultDeck, defaultDeck, defaultEvents);
+            defaultDeck.AddRange(CardCatalog.HeroIds.Take(10));
+            defaultDeck.AddRange(CardCatalog.PublicIds.Take(10));
+            var defaultSabotages = CardCatalog.SabotageIds.ToList();
+            _engine.StartMatch(matchId, match.Player1.Name ?? "Artista", match.Player2.Name ?? "A Máquina", defaultDeck, defaultDeck, defaultSabotages);
             _engine.AutoDraw(matchId);
             match = _engine.GetMatch(matchId);
         }
@@ -143,9 +141,9 @@ public class GameHub : Hub
     }
 
     public async Task StartMatch(string matchId, string p1Name, string p2Name,
-        List<string> p1Deck, List<string> p2Deck, List<string>? sharedEvents = null)
+        List<string> p1Deck, List<string> p2Deck, List<string>? sharedSabotages = null)
     {
-        _engine.StartMatch(matchId, p1Name, p2Name, p1Deck, p2Deck, sharedEvents);
+        _engine.StartMatch(matchId, p1Name, p2Name, p1Deck, p2Deck, sharedSabotages);
         var match = _engine.GetMatch(matchId);
         if (match == null) return;
 
@@ -208,10 +206,10 @@ public class GameHub : Hub
             await Clients.Caller.SendAsync("ReceiveAction", "ERROR", err);
     }
 
-    public async Task DrawEvent(string matchId)
+    public async Task DrawSabotage(string matchId)
     {
         var pid = _engine.GetMatch(matchId)?.GetPidByConnection(Context.ConnectionId) ?? "";
-        var err = _engine.DrawEvent(matchId, pid);
+        var err = _engine.DrawSabotage(matchId, pid);
         var match = _engine.GetMatch(matchId);
         if (match != null)
             await BroadcastStateAsync(match, matchId);
@@ -219,10 +217,10 @@ public class GameHub : Hub
             await Clients.Caller.SendAsync("ReceiveAction", "ERROR", err);
     }
 
-    public async Task SendToEventos(string matchId, string cardId)
+    public async Task SendToSabotagens(string matchId, string cardId)
     {
         var pid = _engine.GetMatch(matchId)?.GetPidByConnection(Context.ConnectionId) ?? "";
-        var err = _engine.SendToEventos(matchId, pid, cardId);
+        var err = _engine.SendToSabotagens(matchId, pid, cardId);
         var match = _engine.GetMatch(matchId);
         if (match != null)
             await BroadcastStateAsync(match, matchId);
@@ -349,7 +347,7 @@ public class GameHub : Hub
             // If confrontation started
             if (match.Phase == GamePhase.Chain)
             {
-                await ProcessChainEvents(match);
+                await ProcessChainSabotages(match);
             }
         }
     }
@@ -384,17 +382,17 @@ if (match != null && match.Phase == GamePhase.PickB && match.Player2.IsReady)
 
             if (match.Phase == GamePhase.Chain)
             {
-                await ProcessChainEvents(match);
+                await ProcessChainSabotages(match);
             }
         }
     }
 
-    // ── Chain Event Processing ──
-    private async Task ProcessChainEvents(GameState match)
+    // ── Chain Sabotage Processing ──
+    private async Task ProcessChainSabotages(GameState match)
     {
         var matchId = match.MatchId;
 
-        _engine.ProcessNextEvent(match);
+        _engine.ProcessNextSabotage(match);
         await BroadcastStateAsync(match, matchId);
 
         // Handle all pending choices (modals)
@@ -411,7 +409,7 @@ if (match != null && match.Phase == GamePhase.PickB && match.Player2.IsReady)
             }
         }
 
-        // All events processed, dice ready → auto-resolve for AI
+        // All sabotages processed, dice ready → auto-resolve for AI
         if (match.IsAI && match.Confronto != null && !match.Confronto.DiceResolved)
         {
             await ResolveAiChain(matchId);

@@ -15,7 +15,7 @@ namespace Vaudevilla.Api.Migrations
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "8.0.29");
+            modelBuilder.HasAnnotation("ProductVersion", "8.0.34");
 
             modelBuilder.Entity("Vaudevilla.Api.Models.Card", b =>
                 {
@@ -119,20 +119,6 @@ namespace Vaudevilla.Api.Migrations
                     b.ToTable("Users");
                 });
 
-            modelBuilder.Entity("Vaudevilla.Api.Models.EventCard", b =>
-                {
-                    b.HasBaseType("Vaudevilla.Api.Models.Card");
-
-                    b.Property<string>("Fx")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("Image")
-                        .HasColumnType("TEXT");
-
-                    b.HasDiscriminator().HasValue(2);
-                });
-
             modelBuilder.Entity("Vaudevilla.Api.Models.HeroCard", b =>
                 {
                     b.HasBaseType("Vaudevilla.Api.Models.Card");
@@ -160,12 +146,6 @@ namespace Vaudevilla.Api.Migrations
                     b.Property<int>("Technique")
                         .HasColumnType("INTEGER");
 
-                    b.ToTable("Cards", t =>
-                        {
-                            t.Property("Image")
-                                .HasColumnName("HeroCard_Image");
-                        });
-
                     b.HasDiscriminator().HasValue(0);
                 });
 
@@ -186,6 +166,26 @@ namespace Vaudevilla.Api.Migrations
                         .HasColumnType("INTEGER");
 
                     b.HasDiscriminator().HasValue(1);
+                });
+
+            modelBuilder.Entity("Vaudevilla.Api.Models.SabotageCard", b =>
+                {
+                    b.HasBaseType("Vaudevilla.Api.Models.Card");
+
+                    b.Property<string>("Fx")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Image")
+                        .HasColumnType("TEXT");
+
+                    b.ToTable("Cards", t =>
+                        {
+                            t.Property("Image")
+                                .HasColumnName("SabotageCard_Image");
+                        });
+
+                    b.HasDiscriminator().HasValue(2);
                 });
 
             modelBuilder.Entity("Vaudevilla.Api.Models.Deck", b =>

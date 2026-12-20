@@ -15,7 +15,7 @@ interface GameState {
     a: PlayerState
     b: PlayerState
   }
-  eventDeck: Card[]           // baralho compartilhado de eventos
+  sabotageDeck: Card[]           // baralho compartilhado de sabotagens
   phase: Phase                // fase atual
   turn: 'a' | 'b'            // indicador de turno
   sel: { p: 'a'|'b', i: number } | null  // carta selecionada na mão
@@ -23,7 +23,7 @@ interface GameState {
   fx: { a: FXEffect[], b: FXEffect[] }  // efeitos ativos por jogador
   sabTarget: 'a' | 'b' | null  // quem deve jogar sabotagem agora
   gameOver: boolean
-  _pendingEvents: PendingEvent[]  // fila de eventos para processar antes do dado
+  _pendingSabotages: PendingSabotage[]  // fila de sabotagens para processar antes do dado
   _rerollPending: boolean
   _rerollFrom: 'a' | 'b' | null
   _rerollName: string | null
@@ -54,8 +54,8 @@ interface PlayerState {
   boo: number         // vaias (5 = derrota)
   maxDraw: number     // contador de compras nesta fase (max 1)
   maxAud: number      // contador de anexos de público (max 2)
-  maxEv: number       // contador de compras de evento (max 1)
-  sab: Card | null    // evento selecionado para sabotagem
+  maxEv: number       // contador de compras de sabotagem (max 1)
+  sab: Card | null    // sabotagem selecionado para sabotagem
 }
 ```
 
@@ -82,7 +82,7 @@ interface Performer {
   _audC: number
   _audI: number
   _audT: number
-  _fxF: number          // soma dos efeitos de eventos para Fama
+  _fxF: number          // soma dos efeitos de sabotagens para Fama
   _fxC: number
   _fxI: number
   _fxT: number
@@ -106,7 +106,7 @@ type Phase =
   | 'prep1_b'    // 1ª preparação — jogador B
   | 'prep2_a'    // 2ª preparação — jogador A
   | 'prep2_b'    // 2ª preparação — jogador B
-  | 'sabotage'   // sabotagem (ambos jogam eventos)
+  | 'sabotage'   // sabotagem (ambos jogam sabotagens)
   | 'pick_a'     // escolha de performer — A
   | 'pick_b'     // escolha de performer — B
   | 'chain'      // confronto (overlay ativo)
@@ -131,7 +131,7 @@ prep1_a → prep1_b → prep2_a → prep2_b → sabotage → pick_a → pick_b �
 function start()
 ```
 - Cada jogador recebe 5 cartas do próprio deck
-- Cada jogador recebe 1 evento do baralho compartilhado
+- Cada jogador recebe 1 sabotagem do baralho compartilhado
 - Jogador A compra 1 carta extra (devido ao auto-draw do prep1_a)
 - `G.phase = 'prep1_a'`
 
@@ -139,7 +139,7 @@ function start()
 
 **Auto-Draw** no início de cada fase de preparação:
 - `prep1_*`: compra 1 carta do próprio deck
-- `prep2_*`: compra 1 carta do próprio deck + 1 evento do baralho compartilhado
+- `prep2_*`: compra 1 carta do próprio deck + 1 sabotagem do baralho compartilhado
 
 **Ações disponíveis** (via botões na UI):
 | Ação | Descrição | Limite |
@@ -147,7 +147,7 @@ function start()
 | **Comprar** | Compra 1 carta do deck para a mão | 1 por fase |
 | **Herói** | Coloca herói da mão em slot vazio do palco | 2 slots max |
 | **Público** | Anexa carta de público a um herói no palco | 2 por fase, 5 por herói |
-| **Evento** | Compra 1 evento do baralho compartilhado | 1 por fase |
+| **Sabotagem** | Compra 1 sabotagem do baralho compartilhado | 1 por fase |
 | **Passar** | Avança para a próxima fase | — |
 
 **Regras de anexo de público:**
@@ -162,10 +162,10 @@ function chkSab(pid)
 function applySab()
 ```
 - Jogador A age primeiro (`sabTarget = 'a'`)
-- Jogador clica em um evento na mão para selecioná-lo como sabotagem
-- O evento é movido da mão para o descarte e armazenado em `G.p[pid].sab`
+- Jogador clica em um sabotagem na mão para selecioná-lo como sabotagem
+- O sabotagem é movido da mão para o descarte e armazenado em `G.p[pid].sab`
 - Após ambos agirem (ou passarem) → `applySab()`:
-  - Ambos os `sab` são movidos para `G._pendingEvents[]` com `{ from, target }`
+  - Ambos os `sab` são movidos para `G._pendingSabotages[]` com `{ from, target }`
   - `G.sab` é limpo
   - Avança para `pick_a`
 
@@ -235,10 +235,10 @@ interface AudienceCard {
 }
 ```
 
-### 3.3 Eventos
+### 3.3 Sabotagens
 
 ```ts
-interface EventCard {
+interface SabotageCard {
   id: string
   name: string
   desc: string
@@ -292,43 +292,43 @@ Aplicados ao performer **durante o confronto** (acumulados em `_fxF/C/I/T`).
 
 | fx | Descrição | Detalhes |
 |---|---|---|
-| `swapTI` | Troca Improviso ↔ Técnica | Após todos os eventos processados, `_iA` e `_tA` são trocados em **ambos** os performers. |
+| `swapTI` | Troca Improviso ↔ Técnica | Após todos os sabotagens processados, `_iA` e `_tA` são trocados em **ambos** os performers. |
 | `reroll` | Rerrola o dado | Define `G._rerollPending=true`. Durante o dado, em vez de resolver, mostra botões Aceitar/Rerrolar. Rerrolar re-anima o D4. |
 | `extraDraw` | Compra extra | Decrementa `maxDraw` (-1), permitindo 1 compra adicional na próxima preparação. |
 | `winApp` | Aplauso condicional | Marca efeito no alvo. Se o alvo vencer o confronto, recebe +1 Aplauso. |
-| `negate` | Anula evento | Se houver evento pendente do oponente na fila, marca como `_negated=true`. Se já processado, chama `revertEffect()` para desfazê-lo. |
+| `negate` | Anula sabotagem | Se houver sabotagem pendente do oponente na fila, marca como `_negated=true`. Se já processado, chama `revertEffect()` para desfazê-lo. |
 
 ### 4.5 Target dos Efeitos
 
-- Buffs (`buff*`): **`from`** (quem jogou o evento recebe o buff)
+- Buffs (`buff*`): **`from`** (quem jogou o sabotagem recebe o buff)
 - Nerfs/debuffs (`nerf*`, `nerfF2`, etc.): **`target`** (oponente)
 - Demais efeitos: conforme a lógica específica
 
 ---
 
-## 5. Pipeline de Processamento de Eventos
+## 5. Pipeline de Processamento de Sabotagens
 
 ### 5.1 Visão Geral
 
 ```ts
-function processPendingEvents(callback, dom?)
+function processPendingSabotages(callback, dom?)
 ```
 
-Chamado de dentro de `showConfronto()`, quando `G._pendingEvents` tem itens.
+Chamado de dentro de `showConfronto()`, quando `G._pendingSabotages` tem itens.
 
 ### 5.2 Fluxo
 
 ```
-1. Copiar G._pendingEvents para queue[] local, limpar G._pendingEvents
-2. Para cada evento em queue (processNext):
-   a. Mostrar modal de animação do evento
+1. Copiar G._pendingSabotages para queue[] local, limpar G._pendingSabotages
+2. Para cada sabotagem em queue (processNext):
+   a. Mostrar modal de animação do sabotagem
    b. Se for efeito de stat (buff/nerf):
       - Atualizar _fxF/C/I/T do performer alvo
       - Recalcular _fA/C/I/A
       - Atualizar display do confronto
    c. Se for manipulação de audiência:
       - Adicionar à fila específica (rmAudQueue, pickAudQueue, swapAudQueue, copyAudQueue)
-3. Após todos eventos processados → processar filas:
+3. Após todos sabotagens processados → processar filas:
    a. rmAudQueue → modal de escolha → remove permanentemente
    b. pickAudQueue → modal de escolha → seta _inactive=true (temporário)
    c. swapAudQueue → two-step modal → troca cartas (temporário)
@@ -388,7 +388,7 @@ function showConfronto()
    h._iA  = h.i + h._audI + h._fxI
    h._tA  = h.t + h._audT + h._fxT
    ```
-2. **Processar Eventos** (se houver pendentes) → `processPendingEvents()`
+2. **Processar Sabotagens** (se houver pendentes) → `processPendingSabotages()`
 3. **Dado** (D4):
    - 120ms intervalos por ~1.8s
    - Mapeamento: 1=Fama, 2=Carisma, 3=Improviso, 4=Técnica
@@ -441,9 +441,9 @@ function endG(w: 'a' | 'b' | null)
 ### 8.1 Construção de Deck
 
 - Máximo **5 heróis** por deck
-- Máximo **10 eventos** por deck
+- Máximo **10 sabotagens** por deck
 - Máximo **30 cartas** totais por deck
-- Eventos são armazenados separadamente e formam o **baralho compartilhado**
+- Sabotagens são armazenados separadamente e formam o **baralho compartilhado**
 
 ### 8.2 Resolução de Deck
 
@@ -452,13 +452,13 @@ function resolveDeck(deckDef: string[], name: string)
 ```
 
 - Mapeia IDs para dados das cartas
-- Adiciona `type: 'hero' | 'audience' | 'event'`
+- Adiciona `type: 'hero' | 'audience' | 'sabotage'`
 - Heróis recebem array `aud: []` vazio
-- Retorna `{ name, deck: [...herois+publico embaralhados], events: [...] }`
+- Retorna `{ name, deck: [...herois+publico embaralhados], sabotages: [...] }`
 
 ### 8.3 Decks Pré-Montados
 
-| Deck | Pref. Heróis | Pref. Eventos | Tema |
+| Deck | Pref. Heróis | Pref. Sabotagens | Tema |
 |---|---|---|---|
 | Bingo | `hb1`-`hb6` | `ab1`-`ab10` | Palhaços |
 | Mandrake | `hm1`-`hm6` | `am1`-`am10` | Mágicos |
@@ -469,12 +469,12 @@ function resolveDeck(deckDef: string[], name: string)
 
 - 5 heróis aleatórios
 - 10 público aleatórios
-- 0 eventos (nenhum)
+- 0 sabotagens (nenhum)
 
 ### 8.5 Deck Automático (coop)
 
 - 5 heróis aleatórios
-- 10 eventos aleatórios
+- 10 sabotagens aleatórios
 - Restante de público até 30
 
 ---
@@ -525,9 +525,9 @@ function resolveDeck(deckDef: string[], name: string)
 | hp5 | Pedroca | Mimo | 4 | 2 | 3 | 5 |
 | hp6 | Pedrolo | Mimo | 3 | 5 | 2 | 4 |
 
-### 9.2 Eventos — Catálogo Completo
+### 9.2 Sabotagens — Catálogo Completo
 
-#### Eventos Globais
+#### Sabotagens Globais
 
 | ID | Nome | Descrição | fx |
 |---|---|---|---|
@@ -540,16 +540,16 @@ function resolveDeck(deckDef: string[], name: string)
 | e7 | Caco de Vidro | Herói adversário -2 Fama e -1 Carisma | `nerfFC` |
 | e8 | Gás Tonteante | Todos atributos -1 | `nerfAll` |
 | e9 | Gran Finale | Se vencer +1 Aplauso | `winApp` |
-| e10 | Grande Ilusão | Anule o evento adversário | `negate` |
+| e10 | Grande Ilusão | Anule o sabotagem adversário | `negate` |
 
-#### Decks Temáticos — Eventos
+#### Decks Temáticos — Sabotagens
 
 | ID | Nome | Descrição | fx |
 |---|---|---|---|
 | eb1 | Palhaçada | Adversário perde 2 Carisma | `nerfC` |
 | eb2 | Confete Infinito | Compre uma carta a mais na sua próxima vez | `extraDraw` |
 | eb3 | Nariz Vermelho | Herói adversário -3 de Fama | `nerfF` |
-| eb4 | Mímica | Se o adversário jogar um evento, o efeito é anulado | `negate` |
+| eb4 | Mímica | Se o adversário jogar um sabotagem, o efeito é anulado | `negate` |
 | eb5 | Roda Gigante | +2 em todos os atributos | `buffAll` |
 | eb6 | Malabares | +3 Improviso | `buffI` |
 | eb7 | Show Improvisado | Role novamente o atributo do confronto | `reroll` |
@@ -572,7 +572,7 @@ function resolveDeck(deckDef: string[], name: string)
 | eg3 | Sapatos Barulhentos | Herói adversário -2 Carisma | `nerfC` |
 | eg4 | Cara de Tacho | +3 Improviso | `buffI` |
 | eg5 | Trapalhada | Adversário perde 1 de todos os atributos | `nerfAll` |
-| eg6 | Piada Interna | Anule o evento adversário | `negate` |
+| eg6 | Piada Interna | Anule o sabotagem adversário | `negate` |
 | eg7 | Careta | +3 Fama | `buffF` |
 | eg8 | Confusão Generalizada | Escolha novamente o atributo do confronto | `reroll` |
 | eg9 | Golpe Baixo | O herói adversário perde 3 Improviso | `nerfI` |
@@ -637,12 +637,12 @@ function aiPoll()
 Prioridade:
 1. Slot vazio + herói na mão → jogar herói
 2. `maxAud < 2` + público na mão → anexar ao herói com menos público
-3. `maxEv < 1` + evento disponível + fase prep1 → comprar evento
+3. `maxEv < 1` + sabotagem disponível + fase prep1 → comprar sabotagem
 4. Senão → Passar
 
 ### 10.4 Sabotagem (`aiSab`)
 
-- Se houver evento na mão → jogar o primeiro
+- Se houver sabotagem na mão → jogar o primeiro
 - Senão → passar
 
 ### 10.5 Escolha (`aiPick`)
@@ -662,14 +662,14 @@ Prioridade:
 ├─────────────────────────────────────────────────┤  LOG         │
 │ JOGADOR B                                       │  (painel     │
 │  - Mão (heróis + público)                       │   direito,   │
-│  - Mão de eventos                               │   toggle 📜) │
+│  - Mão de sabotagens                               │   toggle 📜) │
 │  - Palco (2 slots de herói)                     │              │
 ├─────────────────────────────────────────────────┤              │
 │ HEADER B (nome, aplausos, vaias, contagem mão)  │              │
 ├─────────────────────────────────────────────────┤              │
 │ CENTRO                                          │              │
 │  - Arena (performer A vs performer B)           │              │
-│  - Baralho de eventos                           │              │
+│  - Baralho de sabotagens                           │              │
 │  - Bastidores (descarte)                        │              │
 │  - Botão Passar                                 │              │
 ├─────────────────────────────────────────────────┤              │
@@ -677,11 +677,11 @@ Prioridade:
 ├─────────────────────────────────────────────────┤              │
 │ JOGADOR A                                       │              │
 │  - Mão (heróis + público)                       │              │
-│  - Mão de eventos                               │              │
+│  - Mão de sabotagens                               │              │
 │  - Palco (2 slots de herói)                     │              │
 ├─────────────────────────────────────────────────┤              │
 │ BARRA DE AÇÕES                                  │              │
-│ [Comprar] [Herói] [Público] [Evento] [📜 Log]  │              │
+│ [Comprar] [Herói] [Público] [Sabotagem] [📜 Log]  │              │
 └─────────────────────────────────────────────────┴──────────────┘
 ```
 
@@ -692,7 +692,7 @@ Prioridade:
 | Genérico | `#modal` | Escolha de público, construção de deck |
 | Notificação | `#notify` | Auto-esconde 1.5-3s |
 | Confronto | `#confronto` | Overlay fullscreen com dado, stats, resultado |
-| Evento | `#evModal` | Animação de evento durante sabotagem |
+| Sabotagem | `#evModal` | Animação de sabotagem durante sabotagem |
 | Sabotagem | `#sabModal` | (não usado — substituído por evModal) |
 
 ### 11.3 Temas
@@ -711,7 +711,7 @@ Prioridade:
 abstract class Card {
   public string Id { get; set; }
   public string Name { get; set; }
-  public CardType Type { get; set; } // Hero, Audience, Event
+  public CardType Type { get; set; } // Hero, Audience, Sabotage
 }
 
 class HeroCard : Card {
@@ -730,7 +730,7 @@ class AudienceCard : Card {
   public int BonusT { get; set; }
 }
 
-class EventCard : Card {
+class SabotageCard : Card {
   public string Fx { get; set; }  // tipo de efeito
   public string Description { get; set; }
 }
@@ -742,7 +742,7 @@ O `GameHub.cs` já existe com SignalR. O `GameEngineService.cs` deve implementar
 
 - Gerenciamento de estado (`GameState` record/serializable)
 - Máquina de fases (transições)
-- Processamento de eventos (pipeline)
+- Processamento de sabotagens (pipeline)
 - Lógica de confronto (dado, comparação, reroll)
 - Timer de fases
 - Persistência de partida no banco (opcional)
@@ -754,7 +754,7 @@ O `GameHub.cs` já existe com SignalR. O `GameEngineService.cs` deve implementar
 | `DrawCard` | Comprar carta do deck |
 | `PlayHero(stageIndex, cardId)` | Jogar herói no palco |
 | `AttachAudience(heroIndex, cardId)` | Anexar público a herói |
-| `DrawEvent` | Comprar evento |
+| `DrawSabotage` | Comprar sabotagem |
 | `PlaySabotage(cardId)` | Jogar sabotagem |
 | `PickPerformer(heroIndex)` | Escolher performer |
 | `PassTurn` | Passar fase |
@@ -783,14 +783,14 @@ O `GameHub.cs` já existe com SignalR. O `GameEngineService.cs` deve implementar
 ### 13.2 Ordem de Processamento
 
 A ordem importa para `negate` (Grande Ilusão):
-1. Eventos são processados na ordem em que foram jogados
+1. Sabotagens são processados na ordem em que foram jogados
 2. `negate` busca na fila de pendentes primeiro
 3. Se não encontrar, reverte o último efeito aplicado do oponente
 
 ### 13.3 Herói Sem Público
 
 - Se o performer não tiver público, `_aud*` será 0
-- Ainda pode vencer com stats base + event effects
+- Ainda pode vencer com stats base + sabotage effects
 
 ### 13.4 Deck Vazio
 

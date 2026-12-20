@@ -55,20 +55,20 @@ class SignalRService {  constructor() {
     return this.connection.state === signalR.HubConnectionState.Connected;
   }
 
-  // ── Generic event listeners ──
-  on(event, callback) {
+  // ── Generic hub listeners ──
+  on(hubMessage, callback) {
     if (this.connection) {
-      this.connection.off(event, callback);
-      this.connection.on(event, callback);
+      this.connection.off(hubMessage, callback);
+      this.connection.on(hubMessage, callback);
     }
-    this.handlers[event] = callback;
+    this.handlers[hubMessage] = callback;
   }
 
-  off(event) {
+  off(hubMessage) {
     if (this.connection) {
-      this.connection.off(event, this.handlers[event]);
+      this.connection.off(hubMessage, this.handlers[hubMessage]);
     }
-    delete this.handlers[event];
+    delete this.handlers[hubMessage];
   }
 
   onPlayerJoined(callback) {
@@ -107,16 +107,16 @@ class SignalRService {  constructor() {
     return this.invoke('JoinRoomByCode', code);
   }
 
-  submitDeck(matchId, playerName, deckIds, eventIds = null) {
-    return this.invoke('SubmitDeck', matchId, playerName, deckIds, eventIds);
+  submitDeck(matchId, playerName, deckIds, sabotageIds = null) {
+    return this.invoke('SubmitDeck', matchId, playerName, deckIds, sabotageIds);
   }
 
   joinMatch(matchId) {
     return this.invoke('JoinMatch', matchId);
   }
 
-  startMatch(matchId, p1Name, p2Name, p1Deck, p2Deck, sharedEvents = null) {
-    return this.invoke('StartMatch', matchId, p1Name, p2Name, p1Deck, p2Deck, sharedEvents);
+  startMatch(matchId, p1Name, p2Name, p1Deck, p2Deck, sharedSabotages = null) {
+    return this.invoke('StartMatch', matchId, p1Name, p2Name, p1Deck, p2Deck, sharedSabotages);
   }
 
   drawCard(matchId) {
@@ -131,12 +131,12 @@ class SignalRService {  constructor() {
     return this.invoke('AttachAudience', matchId, heroIdx, cardId);
   }
 
-  drawEvent(matchId) {
-    return this.invoke('DrawEvent', matchId);
+  drawSabotage(matchId) {
+    return this.invoke('DrawSabotage', matchId);
   }
 
-  sendToEventos(matchId, cardId) {
-    return this.invoke('SendToEventos', matchId, cardId);
+  sendToSabotagens(matchId, cardId) {
+    return this.invoke('SendToSabotagens', matchId, cardId);
   }
 
   passPhase(matchId) {

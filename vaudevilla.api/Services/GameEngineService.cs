@@ -52,7 +52,8 @@ namespace Vaudevilla.Api.Services
         public int MaxDraw { get; set; }
         public int MaxAud { get; set; }
         public int MaxEv { get; set; }
-        public int EventosSent { get; set; }
+        public int SabotagensSent { get; set; }
+        public int BastidoresDraws { get; set; }
         public string? Sab { get; set; }
         public bool IsReady { get; set; }
 
@@ -72,7 +73,8 @@ namespace Vaudevilla.Api.Services
                 MaxDraw = MaxDraw,
                 MaxAud = MaxAud,
                 MaxEv = MaxEv,
-                EventosSent = EventosSent,
+                SabotagensSent = SabotagensSent,
+                BastidoresDraws = BastidoresDraws,
                 Sab = Sab,
                 IsReady = IsReady
             };
@@ -149,8 +151,8 @@ namespace Vaudevilla.Api.Services
         public ConfrontoPerformer? B { get; set; }
         public bool HasSwapTI { get; set; }
         public bool HasSwapCI { get; set; }
-        // Event processing queue
-        public List<PendingEvent> Queue { get; set; } = new();
+        // Sabotage processing queue
+        public List<PendingSabotage> Queue { get; set; } = new();
         public int QueueIndex { get; set; }
         // Deferred audience actions
         public List<AudAction> RmAudQueue { get; set; } = new();
@@ -269,7 +271,7 @@ namespace Vaudevilla.Api.Services
         };
     }
 
-    public class PendingEvent
+    public class PendingSabotage
     {
         public string Id { get; set; } = "";
         public string Name { get; set; } = "";
@@ -280,9 +282,9 @@ namespace Vaudevilla.Api.Services
         public string? Img { get; set; }
         public bool Negated { get; set; }
 
-        public PendingEvent Clone()
+        public PendingSabotage Clone()
         {
-            return new PendingEvent
+            return new PendingSabotage
             {
                 Id = Id, Name = Name, Desc = Desc, Fx = Fx,
                 Target = Target, From = From, Img = Img, Negated = Negated
@@ -383,7 +385,7 @@ namespace Vaudevilla.Api.Services
         public string MatchId { get; set; } = "";
         public PlayerState Player1 { get; set; } = new();
         public PlayerState Player2 { get; set; } = new();
-        public List<string> SharedEventDeck { get; set; } = new();
+        public List<string> SharedSabotageDeck { get; set; } = new();
         public GamePhase Phase { get; set; } = GamePhase.Init;
         public string Turn { get; set; } = "a";
         public bool IsAI { get; set; }
@@ -412,7 +414,7 @@ namespace Vaudevilla.Api.Services
                 MatchId = MatchId,
                 Player1 = Player1.Clone(),
                 Player2 = Player2.Clone(),
-                SharedEventDeck = new List<string>(SharedEventDeck),
+                SharedSabotageDeck = new List<string>(SharedSabotageDeck),
                 Phase = Phase,
                 Turn = Turn,
                 IsAI = IsAI,
@@ -446,7 +448,7 @@ namespace Vaudevilla.Api.Services
                     a = SerializePlayer(Player1),
                     b = SerializePlayer(Player2)
                 },
-                eventDeckSize = SharedEventDeck.Count,
+                sabotageDeckSize = SharedSabotageDeck.Count,
                 phase = Phase.ToString(),
                 turn = Turn,
                 currentCycle = CurrentCycle,
@@ -505,7 +507,7 @@ namespace Vaudevilla.Api.Services
                 maxDraw = p.MaxDraw,
                 maxAud = p.MaxAud,
                 maxEv = p.MaxEv,
-                eventosSent = p.EventosSent,
+                sabotagensSent = p.SabotagensSent,
                 sab = p.Sab,
                 isReady = p.IsReady
             };
@@ -571,7 +573,7 @@ namespace Vaudevilla.Api.Services
         private static readonly Random _rng = new();
         private static readonly string[] _allHeroIds = HeroData.AllHeroIds;
         private static readonly string[] _allAudienceIds = HeroData.AllAudienceIds;
-        private static readonly string[] _allEventIds = HeroData.AllEventIds;
+        private static readonly string[] _allSabotageIds = HeroData.AllSabotageIds;
 
         public GameState GetOrCreateMatch(string matchId, bool isAi = false)
         {
@@ -627,30 +629,30 @@ namespace Vaudevilla.Api.Services
 
         // ── Match Initialization ──
         public void StartMatch(string matchId, string p1Name, string p2Name,
-            List<string> p1DeckIds, List<string> p2DeckIds, List<string>? sharedEvents = null)
+            List<string> p1DeckIds, List<string> p2DeckIds, List<string>? sharedSabotages = null)
         {
             var m = GetOrCreateMatch(matchId);
             m.Player1.Name = p1Name;
             m.Player2.Name = p2Name;
 
             // Resolve decks
-            var (deck1, events1) = ResolveDeck(p1DeckIds);
-            var (deck2, events2) = ResolveDeck(p2DeckIds);
+            var (deck1, sabotages1) = ResolveDeck(p1DeckIds);
+            var (deck2, sabotages2) = ResolveDeck(p2DeckIds);
             Shuffle(deck1); Shuffle(deck2);
             m.Player1.Deck = deck1;
             m.Player2.Deck = deck2;
 
-            // Shared event deck: combine all events from both decks + sharedEvents + default pool if empty
-            var allEvents = new List<string>();
-            allEvents.AddRange(events1);
-            allEvents.AddRange(events2);
-            if (sharedEvents != null) allEvents.AddRange(sharedEvents);
-            if (allEvents.Count == 0)
+            // Shared sabotage deck: combine all sabotages from both decks + sharedSabotages + default pool if empty
+            var allSabotages = new List<string>();
+            allSabotages.AddRange(sabotages1);
+            allSabotages.AddRange(sabotages2);
+            if (sharedSabotages != null) allSabotages.AddRange(sharedSabotages);
+            if (allSabotages.Count == 0)
             {
-                allEvents.AddRange(new[] { "e1", "e2", "e3", "e4", "e5", "e6", "e7", "e8", "e9", "e10", "eb1", "eb2", "eb5", "eb6", "em1", "em8", "eg4", "eg7", "ep1", "ep4" });
+                allSabotages.AddRange(new[] { "e1", "e2", "e3", "e4", "e5", "e6", "e7", "e8", "e9", "e10", "eb1", "eb2", "eb5", "eb6", "em1", "em8", "eg4", "eg7", "ep1", "ep4" });
             }
-            Shuffle(allEvents);
-            m.SharedEventDeck = allEvents;
+            Shuffle(allSabotages);
+            m.SharedSabotageDeck = allSabotages;
 
             // Deal initial hands: 4 cards from deck per player
             for (int i = 0; i < 4 && m.Player1.Deck.Count > 0; i++)
@@ -670,23 +672,23 @@ namespace Vaudevilla.Api.Services
             m.Turn = "a";
             m.CurrentCycle = 1;
 
-            // AutoDraw for Prep1A (cycle 1) — draws 1 deck + 1 event for player A
+            // AutoDraw for Prep1A (cycle 1) — draws 1 deck + 1 sabotage for player A
             AutoDraw(m.MatchId);
         }
 
-        private (List<string> deck, List<string> events) ResolveDeck(List<string> ids)
+        private (List<string> deck, List<string> sabotages) ResolveDeck(List<string> ids)
         {
             var deck = new List<string>();
-            var events = new List<string>();
+            var sabotages = new List<string>();
             foreach (var id in ids)
             {
                 var type = HeroData.GetCardType(id);
-                if (type == "event")
-                    events.Add(id);
+                if (type == "sabotage")
+                    sabotages.Add(id);
                 else
                     deck.Add(id);
             }
-            return (deck, events);
+            return (deck, sabotages);
         }
 
         // ── Auto Draw ──
@@ -711,14 +713,14 @@ namespace Vaudevilla.Api.Services
                 AddLog(m, $"{p.Name} comprou 1 carta do deck.");
             }
 
-            // Always draw 1 event card from shared pile in any prep phase
-            if (m.SharedEventDeck.Count > 0)
+            // Always draw 1 sabotage card from shared pile in any prep phase
+            if (m.SharedSabotageDeck.Count > 0)
             {
-                var ev = m.SharedEventDeck[^1];
-                m.SharedEventDeck.RemoveAt(m.SharedEventDeck.Count - 1);
+                var ev = m.SharedSabotageDeck[^1];
+                m.SharedSabotageDeck.RemoveAt(m.SharedSabotageDeck.Count - 1);
                 p.Hand.Add(ev);
                 p.MaxEv++;
-                AddLog(m, $"{p.Name} comprou um evento do baralho compartilhado.");
+                AddLog(m, $"{p.Name} comprou um sabotagem do baralho compartilhado.");
             }
 
             return null;
@@ -890,21 +892,21 @@ namespace Vaudevilla.Api.Services
             return null;
         }
 
-        public string? DrawEvent(string matchId, string pid)
+        public string? DrawSabotage(string matchId, string pid)
         {
             var m = GetMatch(matchId);
             if (m == null) return "match not found";
             var p = m.GetPlayer(pid);
-            if (p.MaxEv >= 1) return "Ja comprou 1 evento neste turno!";
-            if (m.SharedEventDeck.Count == 0) return "Deck de eventos vazio!";
-            var ev = m.SharedEventDeck[^1];
-            m.SharedEventDeck.RemoveAt(m.SharedEventDeck.Count - 1);
+            if (p.MaxEv >= 1) return "Ja comprou 1 sabotagem neste turno!";
+            if (m.SharedSabotageDeck.Count == 0) return "Deck de sabotagens vazio!";
+            var ev = m.SharedSabotageDeck[^1];
+            m.SharedSabotageDeck.RemoveAt(m.SharedSabotageDeck.Count - 1);
             p.Hand.Add(ev);
             p.MaxEv++;
             return null;
         }
 
-        public string? SendToEventos(string matchId, string pid, string cardId)
+        public string? SendToSabotagens(string matchId, string pid, string cardId)
         {
             var m = GetMatch(matchId);
             if (m == null) return "match not found";
@@ -912,19 +914,20 @@ namespace Vaudevilla.Api.Services
             bool isPrep = m.Phase == GamePhase.Prep1A || m.Phase == GamePhase.Prep1B ||
                          m.Phase == GamePhase.Prep2A || m.Phase == GamePhase.Prep2B;
             if (!isPrep) return "Ação permitida apenas nas fases de preparação!";
-            if (p.EventosSent >= 2) return "Você já enviou 2 eventos para os bastidores!";
+            if (p.SabotagensSent >= 2) return "Você já enviou 2 sabotagens para os bastidores!";
             if (string.IsNullOrEmpty(cardId) || !p.Hand.Contains(cardId)) return "Carta não encontrada na mão!";
 
             p.Hand.Remove(cardId);
-            m.SharedEventDeck.Add(cardId);
-            Shuffle(m.SharedEventDeck);
-            p.EventosSent++;
-
-            if (p.Deck.Count > 0)
+            // Vai para os bastidores (descarte do jogador)...
+            p.Discard.Add(cardId);
+            p.SabotagensSent++;
+            // ...e compra 1 do PRÓPRIO deck (máx. 3 por turno; nunca da pilha de sabotagens).
+            if (p.BastidoresDraws < 3 && p.Deck.Count > 0)
             {
                 var c = p.Deck[^1];
                 p.Deck.RemoveAt(p.Deck.Count - 1);
                 p.Hand.Add(c);
+                p.BastidoresDraws++;
             }
             return null;
         }
@@ -1016,7 +1019,7 @@ namespace Vaudevilla.Api.Services
                 if (p.Sab != null)
                 {
                     var target = p.Pid == "a" ? "b" : "a";
-                    var evData = HeroData.GetEvent(p.Sab);
+                    var evData = HeroData.GetSabotage(p.Sab);
                     if (evData != null)
                     {
                         var fx = evData.Value.fx;
@@ -1062,7 +1065,7 @@ namespace Vaudevilla.Api.Services
                             fx == "swapTI" || fx == "swapCI" || fx == "reroll" || fx == "winApp" || fx == "deactivateAud")
                         {
                             if (m.Confronto == null) m.Confronto = new ConfrontoState();
-                            m.Confronto.Queue.Add(new PendingEvent
+                            m.Confronto.Queue.Add(new PendingSabotage
                             {
                                 Id = evData.Value.id,
                                 Name = evData.Value.name,
@@ -1091,7 +1094,7 @@ namespace Vaudevilla.Api.Services
             var idx = p.Hand.IndexOf(cardId);
             if (idx == -1) return "Carta nao encontrada";
             var cardType = HeroData.GetCardType(cardId);
-            if (cardType != "event") return "Nao e um evento";
+            if (cardType != "sabotage") return "Nao e um sabotagem";
             p.Hand.RemoveAt(idx);
             p.Discard.Add(cardId);
             p.Sab = cardId;
@@ -1231,13 +1234,13 @@ namespace Vaudevilla.Api.Services
             m.Phase = GamePhase.Chain;
         }
 
-        // ── Confronto Event Processing ──
-        public void ProcessNextEvent(GameState m)
+        // ── Confronto Sabotage Processing ──
+        public void ProcessNextSabotage(GameState m)
         {
             var c = m.Confronto;
             if (c == null || c.QueueIndex >= c.Queue.Count)
             {
-                // All events processed, handle deferred queues
+                // All sabotages processed, handle deferred queues
                 if (c.RmAudQueue.Count > 0 || c.PickAudQueue.Count > 0 ||
                     c.SwapAudQueue.Count > 0 || c.CopyAudQueue.Count > 0 || c.DeactivateAudQueue.Count > 0)
                 {
@@ -1270,7 +1273,7 @@ namespace Vaudevilla.Api.Services
             if (ev.Negated)
             {
                 AddLog(m, $"\"{ev.Name}\" foi anulado!");
-                ProcessNextEvent(m);
+                ProcessNextSabotage(m);
                 return;
             }
 
@@ -1333,7 +1336,7 @@ namespace Vaudevilla.Api.Services
                     break;
                 case "negate":
                 {
-                    // Find opponent's event in remaining queue
+                    // Find opponent's sabotage in remaining queue
                     var otherIdx = c.Queue.FindIndex(c.QueueIndex, e => e.From != ev.From && !e.Negated);
                     if (otherIdx >= 0)
                     {
@@ -1419,7 +1422,7 @@ namespace Vaudevilla.Api.Services
                 }
             }
 
-            ProcessNextEvent(m);
+            ProcessNextSabotage(m);
         }
 
         private void RevertEffect(GameState m, AppliedEffect ef)
@@ -1955,7 +1958,7 @@ namespace Vaudevilla.Api.Services
                 if (ef.WinApp && ef.Target == result.Winner)
                 {
                     m.GetPlayer(result.Winner!).App++;
-                    result.Log.Add($"{m.GetPlayer(result.Winner!).Name} +1 Aplauso (evento)!");
+                    result.Log.Add($"{m.GetPlayer(result.Winner!).Name} +1 Aplauso (sabotagem)!");
                 }
             }
 
@@ -2088,11 +2091,13 @@ namespace Vaudevilla.Api.Services
             m.Player1.MaxDraw = 0;
             m.Player1.MaxAud = 0;
             m.Player1.MaxEv = 0;
-            m.Player1.EventosSent = 0;
+            m.Player1.SabotagensSent = 0;
+            m.Player1.BastidoresDraws = 0;
             m.Player2.MaxDraw = 0;
             m.Player2.MaxAud = 0;
             m.Player2.MaxEv = 0;
-            m.Player2.EventosSent = 0;
+            m.Player2.SabotagensSent = 0;
+            m.Player2.BastidoresDraws = 0;
             m.Player1.IsReady = false;
             m.Player2.IsReady = false;
 
@@ -2145,7 +2150,7 @@ namespace Vaudevilla.Api.Services
     {
         public static readonly string[] AllHeroIds = HeroCardData.AllHeroIds;
         public static readonly string[] AllAudienceIds = AudienceCardData.AllAudienceIds;
-        public static readonly string[] AllEventIds = EventCardData.AllEventIds;
+        public static readonly string[] AllSabotageIds = SabotageCardData.AllSabotageIds;
 
         private static readonly Dictionary<string, string> CardAliases = new(StringComparer.OrdinalIgnoreCase)
         {
@@ -2275,7 +2280,7 @@ namespace Vaudevilla.Api.Services
         {
             var rid = ResolveId(id);
             if (AllHeroIds.Contains(rid)) return "hero";
-            if (AllEventIds.Contains(rid)) return "event";
+            if (AllSabotageIds.Contains(rid)) return "sabotage";
             // Qualquer outra carta é tratada como público (audience) para garantir que todos os públicos equipem
             return "audience";
         }
@@ -2290,9 +2295,9 @@ namespace Vaudevilla.Api.Services
             return AudienceCardData.GetAudience(ResolveId(id));
         }
 
-        public static (string id, string name, string desc, string fx)? GetEvent(string id)
+        public static (string id, string name, string desc, string fx)? GetSabotage(string id)
         {
-            return EventCardData.GetEvent(ResolveId(id));
+            return SabotageCardData.GetSabotage(ResolveId(id));
         }
     }
 }

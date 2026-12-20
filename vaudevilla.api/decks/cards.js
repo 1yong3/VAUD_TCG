@@ -31,7 +31,7 @@ const AUDIENCES = [
   { id:'a15',name:'Celebridade',      b:{f:1,c:2,i:0,t:0} },
 ]
 
-const EVENTS = [
+const SABOTAGES = [
   { id:'e1', name:'Vaia!',            desc:'Oponente +1 Vaia',              fx:'boo' },
   { id:'e2', name:'Bis!',             desc:'Seu heroi +2 em tudo',         fx:'buffAll' },
   { id:'e3', name:'Medo de Palco',    desc:'Heroi oponente -1 em tudo',    fx:'nerfAll' },

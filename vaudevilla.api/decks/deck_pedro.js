@@ -55,7 +55,7 @@ const heroisDisponiveis = [
     improviso:3,
     tecnica:3,
 
-    //efeito:"O primeiro Evento adversário não tem efeito."
+    //efeito:"O primeiro Sabotagem adversário não tem efeito."
 },
 
 {
@@ -193,10 +193,10 @@ improviso:1
 
 ];
 //======================================================
-// EVENTOS
+// SABOTAGENS
 //======================================================
 
-const eventosDisponiveis = [
+const sabotagensDisponiveis = [
 
 {
 id:"fantoche_falante",

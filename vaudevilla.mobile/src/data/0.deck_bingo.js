@@ -80,10 +80,10 @@ const heroisDisponiveis = [
 }
 ];
 //=======================================================
-// EVENTOS
+// SABOTAGENS
 //=======================================================
 
-const eventosDisponiveis = [
+const sabotagensDisponiveis = [
 
 {
     id:"torta_na_cara",
@@ -94,7 +94,7 @@ const eventosDisponiveis = [
 {
     id:"confete_infinito",
     nome:"Confete Infinito",
-    efeito:"Compre uma carta do deck e de evento a mais na sua proxima fase de Preparação1."
+    efeito:"Compre uma carta do deck e de sabotagem a mais na sua proxima fase de Preparação1."
 },
 
 {

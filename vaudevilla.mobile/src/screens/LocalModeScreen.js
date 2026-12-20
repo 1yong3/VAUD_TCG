@@ -3,11 +3,10 @@ import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, ScrollView
 import { LinearGradient } from 'expo-linear-gradient';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { COLORS } from '../theme/theme';
-import { signalRService } from '../services/SignalRService';
 import { WS_URL } from '../config';
 import HEROES from '../data/heroes';
 import PUBLICS from '../data/audiences';
-import { EVENT_CARDS } from '../data/events';
+import { SABOTAGE_CARDS } from '../data/sabotages';
 import { CARD_IMAGES } from '../constants/cardImages';
 import { S, V, WIDE_CONTENT } from '../utils/responsive';
 
@@ -16,8 +15,8 @@ const EQUIPPED_DECK_KEY = '@vaudevilla:equipped_deck';
 const buildDefaultDeck = () => {
   const heroes = Object.keys(HEROES).slice(0, 8).map(k => ({ ...HEROES[k], image: CARD_IMAGES.herois?.[k] }));
   const publics = ['a1', 'a2', 'a3', 'a5', 'a6', 'a8', 'a9', 'a10', 'a12', 'a15'].map(k => ({ ...PUBLICS[k], image: CARD_IMAGES.public?.[k] }));
-  const events = ['e1', 'e2', 'e3', 'e4', 'e5', 'e6', 'e7'].map(k => ({ ...EVENT_CARDS[k], image: CARD_IMAGES.events?.[k] }));
-  return [...heroes, ...publics, ...events];
+  const sabotages = ['e1', 'e2', 'e3', 'e4', 'e5', 'e6', 'e7'].map(k => ({ ...SABOTAGE_CARDS[k], image: CARD_IMAGES.sabotages?.[k] }));
+  return [...heroes, ...publics, ...sabotages];
 };
 
 const LocalModeScreen = ({ navigation, route }) => {
@@ -31,7 +30,7 @@ const LocalModeScreen = ({ navigation, route }) => {
         const saved = await AsyncStorage.getItem(EQUIPPED_DECK_KEY);
         if (saved) {
           const eq = JSON.parse(saved);
-          const typeMap = { 0: 'Hero', 1: 'Public', 2: 'Event' };
+          const typeMap = { 0: 'Hero', 1: 'Public', 2: 'Sabotage' };
           const normalized = (eq.cards || []).map(c => ({
             ...c, _type: typeMap[c.type] || c._type || c.type || 'Hero'
           }));
@@ -47,23 +46,17 @@ const LocalModeScreen = ({ navigation, route }) => {
 
   const deckHeroes = deckCards.filter(c => (c._type || c.type) === 'Hero').map(c => c.id || c.cardId);
   const deckAudience = deckCards.filter(c => (c._type || c.type) === 'Public' || c._type === 'audience').map(c => c.id || c.cardId);
-  const deckEvents = deckCards.filter(c => (c._type || c.type) === 'Event').map(c => c.id || c.cardId);
+  const deckSabotages = deckCards.filter(c => (c._type || c.type) === 'Sabotage').map(c => c.id || c.cardId);
 
   const HERO_IDS = deckHeroes.length > 0 ? deckHeroes : ['bingo','balao','pipoca','mandrake','dama_de_diamantes','rubi','grogg','charco','tagarela','maskel'];
   const AUDIENCE_IDS = deckAudience.length > 0 ? deckAudience : ['a1','a2','a3','a5','a6','a7','a8','a9','a10','a15'];
-  const EVENT_IDS = deckEvents.length > 0 ? deckEvents : ['e1','e2','e3','e4','e5'];
+  const SABOTAGE_IDS = deckSabotages.length > 0 ? deckSabotages : ['e1','e2','e3','e4','e5'];
 
-  const handleComputer = async () => {
-    setLoading(true);
+  const handleComputer = () => {
+    // Partida contra a máquina roda inteiramente local. Não conecta no servidor:
+    // o StateUpdate remoto sobrescrevia o confronto local e fazia a fase voltar
+    // para o Pick (bug "confronto pisca e volta pro pick").
     const matchId = `ai-${Date.now()}`;
-    const mainDeck = [...HERO_IDS, ...AUDIENCE_IDS];
-    try {
-      await signalRService.startConnection(WS_URL);
-      await signalRService.startMatch(matchId, username || 'Artista', 'A Máquina', mainDeck, mainDeck, EVENT_IDS);
-      await signalRService.joinMatch(matchId);
-    } catch (e) {
-      console.warn('SignalR offline, starting local AI match:', e);
-    }
     navigation.replace('Stage', {
       matchId, playerIdx: 0, mode: 'AI',
       deckCards: deckCards || [],

@@ -42,7 +42,7 @@ const heroisDisponiveis = [
     improviso:4,
     tecnica:2,
 
-    //efeito:"Quando usar um Evento ganha +1 Carisma neste confronto."
+    //efeito:"Quando usar um Sabotagem ganha +1 Carisma neste confronto."
 },
 
 {
@@ -192,10 +192,10 @@ improviso:1
 }   
 ];
 //======================================================
-// EVENTOS
+// SABOTAGENS
 //======================================================
 
-const eventosDisponiveis = [
+const sabotagensDisponiveis = [
 
 {
 id:"croac",

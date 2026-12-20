@@ -1,3 +1,0 @@
-﻿<Project>
-  <Import Project="../build/Vaudevilla.Api.props" />
-</Project>

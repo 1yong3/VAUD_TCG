@@ -1,35 +1,75 @@
-// Detecta automaticamente: 
-// - Expo Go no celular físico: usa IP da máquina (configure abaixo)
-// - Emulador Android: 10.0.2.2
-// - iOS Simulator / Web: localhost
-// Altere MANUAL_IP para o IP da sua máquina na rede local se testar no celular físico
-const MANUAL_IP = '192.168.0.21'; // ex: '192.168.0.21'
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
-// Para testar com um amigo em OUTRA rede WiFi, exponha a API com um túnel
-// (ex.: `ngrok http 5000` ou `cloudflared tunnel --url http://localhost:5000`)
-// e cole aqui a URL pública (sem barra no final). Ex.: 'https://abc-123.ngrok-free.app'
-const EXTERNAL_URL = 'https://plug-much-karma.ngrok-free.dev'; // ex: 'https://meu-tunel.ngrok-free.app'
+// Configuração do servidor (API .NET + SignalR).
+// - No MESMO WIFI: coloque o IP do dispositivo/PC que está rodando a API na porta 5000.
+//   Ex.: http://192.168.0.10:5000
+// - Fora da mesma rede: use um túnel público (ngrok/cloudflared) apontando para a API.
+// O valor pode ser alterado na tela de Lobby (salvo no aparelho).
+const SERVER_URL_KEY = '@vaudevilla:server_url';
+const DEFAULT_SERVER_URL = ''; // vazio = precisa configurar / detectar
 
-let BASE_URL;
-if (EXTERNAL_URL) {
-  BASE_URL = EXTERNAL_URL;
-} else if (__DEV__) {
-  // Emulador Android usa 10.0.2.2 para acessar localhost da máquina host
-  // iOS Simulator e Web usam localhost
-  // Para celular físico, defina MANUAL_IP acima
-  if (MANUAL_IP) {
-    BASE_URL = `http://${MANUAL_IP}:5000`;
-  } else if (typeof navigator !== 'undefined' && navigator.product === 'ReactNative') {
-    BASE_URL = 'http://10.0.2.2:5000'; // Emulador Android
-  } else {
-    BASE_URL = 'http://localhost:5000'; // Web / iOS Simulator
-  }
-} else {
-  BASE_URL = 'http://192.168.0.21:5000'; // Produção
-}
+const normalizeBaseUrl = (url) => {
+  if (!url) return '';
+  let v = String(url).trim();
+  if (!v) return '';
+  // permite digitar só IP:porta
+  if (!/^https?:\/\//i.test(v)) v = `http://${v}`;
+  return v.replace(/\/+$/, '');
+};
 
-export const API_URL = BASE_URL;
-export const API_AUTH_URL = BASE_URL;
-export const WS_URL = `${BASE_URL}/gameHub`;
-export const API_CARDS_URL = `${BASE_URL}/api/cards`;
-export const API_DECKS_URL = `${BASE_URL}/api/decks`;
+const guessDefaultBaseUrl = () => {
+  // Web: se o app web estiver sendo servido pelo mesmo host da API/rede, usa o hostname.
+  try {
+    if (typeof window !== 'undefined' && window.location?.hostname) {
+      const host = window.location.hostname;
+      if (host && host !== 'localhost' && host !== '127.0.0.1') {
+        return `http://${host}:5000`;
+      }
+      if (host === 'localhost' || host === '127.0.0.1') {
+        return 'http://localhost:5000';
+      }
+    }
+  } catch (e) {}
+  // Sem valor seguro padrão (evita IP/túnel hardcoded que quebra em outro Wi-Fi).
+  return DEFAULT_SERVER_URL;
+};
+
+let _baseUrl = normalizeBaseUrl(guessDefaultBaseUrl());
+const _listeners = new Set();
+
+export const getBaseUrl = () => _baseUrl;
+
+export const setBaseUrl = async (url) => {
+  _baseUrl = normalizeBaseUrl(url);
+  try {
+    if (_baseUrl) await AsyncStorage.setItem(SERVER_URL_KEY, _baseUrl);
+    else await AsyncStorage.removeItem(SERVER_URL_KEY);
+  } catch (e) {}
+  _listeners.forEach((cb) => { try { cb(_baseUrl); } catch (e) {} });
+  return _baseUrl;
+};
+
+export const loadSavedBaseUrl = async () => {
+  try {
+    const saved = await AsyncStorage.getItem(SERVER_URL_KEY);
+    if (saved) _baseUrl = normalizeBaseUrl(saved);
+  } catch (e) {}
+  return _baseUrl;
+};
+
+export const onBaseUrlChange = (cb) => {
+  _listeners.add(cb);
+  return () => _listeners.delete(cb);
+};
+
+export const getApiUrl = () => getBaseUrl();
+export const getWsUrl = () => (_baseUrl ? `${_baseUrl}/gameHub` : '');
+export const getCardsUrl = () => (_baseUrl ? `${_baseUrl}/api/cards` : '');
+export const getDecksUrl = () => (_baseUrl ? `${_baseUrl}/api/decks` : '');
+
+// Compatibilidade com imports antigos (valores estáticos no momento do import).
+export const API_URL = _baseUrl;
+export const API_AUTH_URL = _baseUrl;
+export const WS_URL = _baseUrl ? `${_baseUrl}/gameHub` : '';
+export const API_CARDS_URL = _baseUrl ? `${_baseUrl}/api/cards` : '';
+export const API_DECKS_URL = _baseUrl ? `${_baseUrl}/api/decks` : '';

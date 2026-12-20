@@ -99,7 +99,7 @@ public class AiPlayerService
 
         if ((match.Phase == GamePhase.Prep1A || match.Phase == GamePhase.Prep1B) && p.MaxEv < 1)
         {
-            _engine.DrawEvent(matchId, pid);
+            _engine.DrawSabotage(matchId, pid);
             var m2 = _engine.GetMatch(matchId);
             if (m2 != null)
                 await _hubContext.Clients.Group(matchId).SendAsync("StateUpdate", m2.ToSerializable());
@@ -118,7 +118,7 @@ public class AiPlayerService
         var pid = "b";
         var p = match.GetPlayer(pid);
 
-        var evInHand = p.Hand.FirstOrDefault(id => HeroData.GetCardType(id) == "event");
+        var evInHand = p.Hand.FirstOrDefault(id => HeroData.GetCardType(id) == "sabotage");
         if (evInHand != null)
         {
             _engine.SelectSabotage(matchId, pid, evInHand);

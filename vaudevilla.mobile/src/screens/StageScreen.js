@@ -1,15 +1,19 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Modal, Image, Dimensions, Animated, PanResponder, Alert } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Modal, Image, Dimensions, Animated, PanResponder, Alert, Easing } from 'react-native';
 import { COLORS } from '../theme/theme';
-import { signalRService } from '../services/SignalRService';
 import Card from '../components/Card';
 import { API_CARDS_URL } from '../config';
+import { loadCards } from '../services/supabase/cards';
+import { supabase } from '../lib/supabase';
 import { CARD_IMAGES } from '../constants/cardImages';
-import { getEventEffect, getStatDelta } from '../constants/eventEffects';
+import { getSabotageEffect, getStatDelta } from '../constants/sabotageEffects';
 import HEROES from '../data/heroes';
 import PUBLICS from '../data/audiences';
-import { EVENT_CARDS } from '../data/events';
+import { SABOTAGE_CARDS } from '../data/sabotages';
 import MuteButton from '../components/MuteButton';
+import CombatArena from '../animations/combat/CombatArena';
+import { S, V } from '../utils/responsive';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const { height: SH, width: SW } = Dimensions.get('window');
 const CARD_H = Math.round(SH * 0.15);
@@ -42,6 +46,14 @@ if (oppHandPx < OPP_HAND_MIN_PX) {
 const USER_HAND_SCALE_DESKTOP = !isSmallScreen ? Math.max(0.5, userHandPx / STAGE_H) : CARD_SCALE;
 const HAND_SCALE_DESKTOP = !isSmallScreen ? Math.max(0.3, oppHandPx / STAGE_H) : CARD_SCALE;
 const STAGE_SCALE = isSmallScreen ? 1.0 : isTablet ? 1.15 * FIT_SCALE : 1.0 * FIT_SCALE; // stage card scale
+const STAGE_CARD_BOOST = 1.3; // heróis em campo 30% maiores (bem visíveis)
+const REG_STAGE_SCALE = isSmallScreen
+  ? Math.min(STAGE_SCALE * STAGE_CARD_BOOST, 1.1)   // celular: cabe sem sobrepor a barra central
+  : STAGE_SCALE * STAGE_CARD_BOOST;                 // tablet/desktop mantém
+const MOBILE_STAGE_SCALE = Math.max(0.6, Math.min(
+  1.05 * STAGE_CARD_BOOST,
+  ((SW - 86 - 14) - Math.round(SW * 0.08)) / 2 / STAGE_W
+));
 const LY = {
   turnbar: Math.round(SH * 0.05),
   cardH: CARD_H,
@@ -83,21 +95,21 @@ const DICE_ATTRS = [
 const FALLBACK_CARDS = {};
 Object.keys(HEROES).forEach(k => { FALLBACK_CARDS[k] = { ...HEROES[k], image: CARD_IMAGES.herois?.[k] }; });
 Object.keys(PUBLICS).forEach(k => { FALLBACK_CARDS[k] = { ...PUBLICS[k], image: CARD_IMAGES.public?.[k] }; });
-Object.keys(EVENT_CARDS).forEach(k => { FALLBACK_CARDS[k] = { ...EVENT_CARDS[k], image: CARD_IMAGES.events?.[k] }; });
+Object.keys(SABOTAGE_CARDS).forEach(k => { FALLBACK_CARDS[k] = { ...SABOTAGE_CARDS[k], image: CARD_IMAGES.sabotages?.[k] }; });
 
 const inferCardType = (id) => {
-  if (EVENT_CARDS[id]) return 'Event';
+  if (SABOTAGE_CARDS[id]) return 'Sabotage';
   if (PUBLICS[id]) return 'Public';
   if (HEROES[id]) return 'Hero';
   const lower = String(id).toLowerCase();
-  if (lower.startsWith('e') || lower.startsWith('eb') || lower.startsWith('em') || lower.startsWith('eg') || lower.startsWith('ep')) return 'Event';
+  if (lower.startsWith('e') || lower.startsWith('eb') || lower.startsWith('em') || lower.startsWith('eg') || lower.startsWith('ep')) return 'Sabotage';
   if (lower.startsWith('a') || lower.startsWith('ab') || lower.startsWith('am') || lower.startsWith('ag') || lower.startsWith('ap')) return 'Public';
   return 'Hero';
 };
 
 const normalizeCardType = (c) => {
   const t = c?._type || c?.type;
-  return (t === 'Hero' || t === 'Public' || t === 'Event') ? t : inferCardType(c?.id || c?.cardId);
+  return (t === 'Hero' || t === 'Public' || t === 'Sabotage') ? t : inferCardType(c?.id || c?.cardId);
 };
 
 const confAttrTotal = (perf, attr) => {
@@ -123,7 +135,7 @@ const MOCK_INITIAL_STATE = {
   phase: 'Prep1A',
   turn: 'a',
   currentCycle: 1,
-  sharedEventDeck: ['e1', 'e2', 'e3', 'e4', 'e5'],
+  sharedSabotageDeck: ['e1', 'e2', 'e3', 'e4', 'e5'],
   p: {
     a: {
       name: 'Artista',
@@ -202,6 +214,8 @@ const AnimatedSlotCard = ({ children, slotId, dir = 1 }) => {
   const translateY = useRef(new Animated.Value(30 * dir)).current;
   const opacity = useRef(new Animated.Value(0)).current;
   const scale = useRef(new Animated.Value(0.5)).current;
+  // Flutuação contínua: a carta em campo nunca fica parada.
+  const float = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     translateY.setValue(30 * dir);
@@ -234,25 +248,108 @@ const AnimatedSlotCard = ({ children, slotId, dir = 1 }) => {
     });
   }, [slotId, dir]);
 
+  // Loop de flutuação (sobe/desce + leve balanço), com atraso diferente por carta
+  // para os dois lados do palco não se moverem em sincronia.
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(float, { toValue: 1, duration: 1700, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(float, { toValue: 0, duration: 1700, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+      ])
+    );
+    const delay = (slotId ? String(slotId).length % 4 : 0) * 180;
+    const t = setTimeout(() => loop.start(), delay);
+    return () => { clearTimeout(t); loop.stop(); };
+  }, [float, slotId]);
+
+  const floatY = float.interpolate({ inputRange: [0, 1], outputRange: [0, -5] });
+  const floatRotate = float.interpolate({ inputRange: [0, 1], outputRange: ['-0.6deg', '0.6deg'] });
+
   return (
     <Animated.View style={{ flex: 1, transform: [{ translateY }, { scale }], opacity }}>
-      {children}
+      <Animated.View style={{ flex: 1, transform: [{ translateY: floatY }, { rotate: floatRotate }] }}>
+        {children}
+      </Animated.View>
     </Animated.View>
   );
 };
 
-const DraggableEventCard = ({ card, enabled, onDragStart, onDragMove, onDrop, children }) => {
+const DraggableSabotageCard = ({ card, enabled, onDragStart, onDragMove, onDrop, onTap, onLongPress, scrollRef, scrollXRef, scrollMaxRef, children }) => {
+  const state = useRef({ timer: null, dragging: false, scrolling: false, longPressed: false, scrollStart: 0, grantAt: 0 }).current;
+  const enabledRef = useRef(enabled); enabledRef.current = enabled;
+  const cbRef = useRef({ onTap, onLongPress });
+  cbRef.current = { onTap, onLongPress };
   const pan = useRef(PanResponder.create({
-    onStartShouldSetPanResponder: () => enabled,
-    onMoveShouldSetPanResponder: (e, g) => enabled && (Math.abs(g.dy) > 10 || Math.abs(g.dx) > 10),
-    onPanResponderGrant: (e) => { if (enabled) onDragStart(card, e.nativeEvent.pageX, e.nativeEvent.pageY); },
-    onPanResponderMove: (e) => { if (enabled) onDragMove(e.nativeEvent.pageX, e.nativeEvent.pageY); },
-    onPanResponderRelease: (e) => { if (enabled) onDrop(card, e.nativeEvent.pageX, e.nativeEvent.pageY); },
-    onPanResponderTerminate: () => { if (enabled) onDrop(card, -9999, -9999); },
+    // Uma única camada decide: toque = abrir carta, segurar = zoom, mover = arrastar.
+    onStartShouldSetPanResponder: () => true,
+    onMoveShouldSetPanResponder: () => true,
+    // Não deixa o ScrollView da mão roubar o gesto no meio do arrasto.
+    onPanResponderTerminationRequest: () => false,
+    onPanResponderGrant: () => {
+      state.dragging = false;
+      state.scrolling = false;
+      state.longPressed = false;
+      state.grantAt = Date.now();
+      state.scrollStart = scrollXRef ? (scrollXRef.current || 0) : 0;
+      if (cbRef.current.onLongPress) {
+        state.timer = setTimeout(() => {
+          state.timer = null;
+          state.longPressed = true;
+          cbRef.current.onLongPress(card);
+        }, 450);
+      }
+    },
+    onPanResponderMove: (e, g) => {
+      // Qualquer micro-movimento já cancela o timer do zoom (não abre no meio do arrasto).
+      if ((Math.abs(g.dy) > 2 || Math.abs(g.dx) > 2) && state.timer) {
+        clearTimeout(state.timer);
+        state.timer = null;
+      }
+      if (!state.dragging && !state.scrolling && (Math.abs(g.dy) > 10 || Math.abs(g.dx) > 10)) {
+        if (state.timer) { clearTimeout(state.timer); state.timer = null; }
+        // Deslize RÁPIDO e horizontal na faixa = rolar; pressionar e depois mover
+        // (ou mover na vertical) = arrastar a carta.
+        const elapsed = Date.now() - state.grantAt;
+        const mostlyVertical = Math.abs(g.dy) > Math.abs(g.dx);
+        // Só rola se a faixa realmente tem conteúdo para rolar.
+        const canScroll = scrollRef && scrollMaxRef && (scrollMaxRef.current || 0) > 0;
+        const wantScroll = canScroll && !mostlyVertical && elapsed < 250;
+        if (wantScroll) {
+          state.scrolling = true;
+        } else if (enabledRef.current) {
+          state.dragging = true;
+          onDragStart(card, e.nativeEvent.pageX, e.nativeEvent.pageY);
+        }
+      }
+      if (state.scrolling && scrollRef.current && scrollRef.current.scrollTo) {
+        const max = scrollMaxRef ? (scrollMaxRef.current || 0) : 1e9;
+        const x = Math.min(max, Math.max(0, state.scrollStart - g.dx));
+        scrollRef.current.scrollTo({ x, animated: false });
+      }
+      if (state.dragging) onDragMove(e.nativeEvent.pageX, e.nativeEvent.pageY);
+    },
+    onPanResponderRelease: (e) => {
+      if (state.timer) { clearTimeout(state.timer); state.timer = null; }
+      if (state.dragging) onDrop(card, e.nativeEvent.pageX, e.nativeEvent.pageY);
+      else if (!state.longPressed && !state.scrolling && cbRef.current.onTap) cbRef.current.onTap(card);
+      state.dragging = false;
+      state.scrolling = false;
+    },
+    onPanResponderTerminate: () => {
+      if (state.timer) { clearTimeout(state.timer); state.timer = null; }
+      if (state.dragging) onDrop(card, -9999, -9999);
+      state.dragging = false;
+    },
   })).current;
 
   return (
-    <View {...pan.panHandlers} collapsable={false}>
+    <View
+      {...pan.panHandlers}
+      collapsable={false}
+      accessible
+      accessibilityRole="button"
+      accessibilityLabel={card?.name ? `Carta ${card.name}` : 'Carta'}
+    >
       {children}
     </View>
   );
@@ -307,7 +404,7 @@ const FlyingAudCard = ({ card, from, to, onDone }) => {
   );
 };
 
-const DestroyCard = ({ card, dir = 1, onDone }) => {
+const DestroyCard = ({ card, dir = 1, onDone, scale: cardScale = 1 }) => {
   const scale = useRef(new Animated.Value(1)).current;
   const rotate = useRef(new Animated.Value(0)).current;
   const opacity = useRef(new Animated.Value(1)).current;
@@ -365,6 +462,7 @@ const DestroyCard = ({ card, dir = 1, onDone }) => {
             attributes={{ fame: card.f, charisma: card.c, improv: card.i, technique: card.t }}
             heroClass={card.clss}
             compact
+            scale={cardScale}
             image={card.image || CARD_IMAGES.herois?.[card.id]}
           />
         ) : (
@@ -404,52 +502,476 @@ const SpinningDice = ({ active, children }) => {
   );
 };
 
-const AnimatedSabBanner = ({ children, index = 0, side = 'a' }) => {
-  const translateX = useRef(new Animated.Value(0)).current;
-  const opacity = useRef(new Animated.Value(1)).current;
+// Moeda que mostra a fase/turno atual (FP1, FP2, SBT, PICK, VS, FIM).
+const PHASE_COIN_CODES = {
+  Prep1A: 'FP1', Prep1B: 'FP1',
+  Prep2A: 'FP2', Prep2B: 'FP2',
+  Sabotage: 'SBT',
+  PickA: 'PICK', PickB: 'PICK',
+  Chain: 'VS',
+  GameOver: 'FIM',
+};
 
+const PhaseCoin = ({ phase }) => {
+  const flip = useRef(new Animated.Value(0)).current;
+  const code = PHASE_COIN_CODES[phase] || 'FP1';
   useEffect(() => {
-    const dir = side === 'a' ? -1 : 1;
-    const t = setTimeout(() => {
-      Animated.parallel([
-        Animated.timing(translateX, {
-          toValue: dir * SW * 0.35,
-          duration: 500,
-          useNativeDriver: true,
-        }),
-        Animated.timing(opacity, {
-          toValue: 0,
-          duration: 500,
-          useNativeDriver: true,
-        }),
-      ]).start();
-    }, 3000);
-    return () => clearTimeout(t);
-  }, [side, translateX, opacity]);
-
+    flip.setValue(0);
+    Animated.sequence([
+      Animated.timing(flip, { toValue: 1, duration: 280, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+      Animated.spring(flip, { toValue: 0, friction: 4, tension: 70, useNativeDriver: true }),
+    ]).start();
+  }, [code, flip]);
+  const rotateY = flip.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
+  const translateY = flip.interpolate({ inputRange: [0, 1], outputRange: [0, -10] });
+  const scale = flip.interpolate({ inputRange: [0, 0.5, 1], outputRange: [1, 1.25, 1] });
   return (
-    <Animated.View
-      style={{
-        transform: [{ translateX }],
-        opacity,
-        alignItems: 'center',
-        marginBottom: index > 0 ? 24 : 0,
-      }}
-    >
-      {children}
+    <Animated.View style={[coinStyle.coin, { transform: [{ perspective: 600 }, { rotateY }, { translateY }, { scale }] }]}>
+      <View style={coinStyle.coinInner}>
+        <Text style={coinStyle.coinText}>{code}</Text>
+      </View>
     </Animated.View>
   );
 };
 
+const coinStyle = StyleSheet.create({
+  coin: {
+    width: isTablet ? 46 : 38,
+    height: isTablet ? 46 : 38,
+    borderRadius: 999,
+    backgroundColor: '#e3b341',
+    borderWidth: 2,
+    borderColor: '#fff3b0',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#ffd700',
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.9,
+    shadowRadius: 8,
+    elevation: 8,
+  },
+  coinInner: {
+    width: '76%',
+    height: '76%',
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: 'rgba(90,45,10,0.55)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  coinText: { color: '#3a1e05', fontWeight: '900', fontSize: isTablet ? 12 : 10, letterSpacing: 0.5 },
+});
+
+// Faixa de sabotagens: rola lateralmente arrastando (mouse ou dedo).
+// Toque abre a carta; segurar dá zoom.
+const SabotageStrip = ({ cards, pid, onTap, onLongPress, canDrag, onDragStart, onDragMove, onDrop }) => {
+  const scrollRef = useRef(null);
+  const scrollX = useRef(0);
+  const scrollMax = useRef(0);
+  const layoutW = useRef(0);
+  return (
+    <View style={stripStyle.strip}>
+      <ScrollView
+        ref={scrollRef}
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={stripStyle.wrap}
+        onScroll={(e) => { scrollX.current = e.nativeEvent.contentOffset.x; }}
+        onContentSizeChange={(w) => { scrollMax.current = Math.max(0, w - layoutW.current); }}
+        onLayout={(e) => { layoutW.current = e.nativeEvent.layout.width; }}
+        scrollEventThrottle={16}
+      >
+        {cards.map((card, i) => (
+          <DraggableSabotageCard
+            key={`st-${pid}-${card.id || i}`}
+            card={card}
+            enabled={canDrag}
+            onDragStart={onDragStart}
+            onDragMove={onDragMove}
+            onDrop={onDrop}
+            onTap={onTap}
+            onLongPress={onLongPress}
+            scrollRef={scrollRef}
+            scrollXRef={scrollX}
+            scrollMaxRef={scrollMax}
+          >
+            <Card title={card.name} type="Sabotage" description={card.description || card.fx} compact tiny scale={0.5} image={card.image || CARD_IMAGES.sabotages?.[card.id]} attributes={attrsOf(card.id)} />
+          </DraggableSabotageCard>
+        ))}
+      </ScrollView>
+    </View>
+  );
+};
+
+const stripStyle = StyleSheet.create({
+  strip: {
+    width: '100%',
+    backgroundColor: 'rgba(130,88,22,0.35)',
+    borderWidth: 1,
+    borderColor: '#d4b040',
+    borderRadius: 8,
+    paddingVertical: 4,
+    marginTop: 'auto',
+    marginBottom: 6,
+  },
+  wrap: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 3 },
+});
+
+// Moldura pulsante do tutorial: pisca ao redor de uma parte real do tabuleiro.
+const BlinkBorder = ({ color = '#ff8c00', radius = 12 }) => {
+  const pulse = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, { toValue: 1, duration: 650, useNativeDriver: true }),
+        Animated.timing(pulse, { toValue: 0, duration: 650, useNativeDriver: true }),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [pulse]);
+  const opacity = pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 0.25] });
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={{
+        position: 'absolute',
+        top: -3,
+        left: -3,
+        right: -3,
+        bottom: -3,
+        borderWidth: 2.5,
+        borderColor: color,
+        borderRadius: radius,
+        opacity,
+        shadowColor: color,
+        shadowOffset: { width: 0, height: 0 },
+        shadowOpacity: 0.9,
+        shadowRadius: 10,
+        elevation: 8,
+      }}
+    />
+  );
+};
+
+// ─── Tutorial interativo: dica flutuante com seta + botão "Continuar" ───────
+const tutStyle = StyleSheet.create({
+  tip: {
+    position: 'absolute',
+    alignSelf: 'center',
+    width: '86%',
+    maxWidth: 480,
+    maxHeight: '78%',
+    backgroundColor: 'rgba(12,6,18,0.97)',
+    borderRadius: 16,
+    borderWidth: 2,
+    borderColor: '#e3b341',
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    shadowColor: '#ffd700',
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.9,
+    shadowRadius: 18,
+    elevation: 24,
+  },
+  headRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 },
+  body: { flexGrow: 0, flexShrink: 1 },
+  stepLabel: { color: '#c9a9ff', fontSize: S(10), fontWeight: '800', letterSpacing: 2 },
+  dotRow: { flexDirection: 'row', gap: 3 },
+  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.18)' },
+  dotOn: { backgroundColor: '#e3b341' },
+  title: { color: '#ffd166', fontSize: S(17), fontWeight: '900', letterSpacing: 1.5, marginBottom: V(6) },
+  text: { color: '#e7dcff', fontSize: S(15), lineHeight: Math.round(S(15) * 1.55) },
+  arrow: { color: '#e3b341', fontSize: S(20), textAlign: 'center', marginTop: V(6) },
+  continue: {
+    marginTop: 8,
+    alignSelf: 'center',
+    paddingVertical: 11,
+    paddingHorizontal: 30,
+    borderRadius: 10,
+    borderWidth: 2,
+    borderColor: '#e3b341',
+    backgroundColor: 'rgba(227,179,65,0.22)',
+  },
+  continueText: { color: '#ffd166', fontWeight: '900', fontSize: S(13), letterSpacing: 1 },
+  inlineRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 5, rowGap: 2, marginTop: 2 },
+  inlineIcon: { width: S(20), height: S(20), resizeMode: 'contain' },
+  gapLine: { height: 10 },
+  sampleRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 24, marginTop: 14 },
+  sampleItem: { alignItems: 'center' },
+  sampleItemHero: { marginRight: 12 },
+  sampleCaption: { fontSize: 11, fontWeight: '900', letterSpacing: 1.5, marginTop: 6 },
+  exitDemoBox: { height: Math.min(190, Math.round(SH * 0.22)), alignItems: 'center', justifyContent: 'center', marginTop: 10 },
+  dragDemoBox: { height: 128, alignItems: 'center', justifyContent: 'center', marginVertical: 2 },
+  dragHintText: { color: '#ffd166', fontSize: 10, fontWeight: '900', letterSpacing: 1, marginBottom: 2 },
+  dragDemoCard: { position: 'absolute', top: 40 },
+  exitDemoScale: { transform: [{ scale: 0.72 }], alignItems: 'center', justifyContent: 'center' },
+  exit: { position: 'absolute', bottom: 18, left: 0, right: 0, alignItems: 'center' },
+  exitText: { color: 'rgba(255,120,120,0.85)', fontSize: S(10), fontWeight: '700', letterSpacing: 1.5 },
+});
+
+// Passo 2 do tutorial: 3 cartas REAIS do jogo piscando (herói, público e sabotagem).
+const TutSampleCards = () => {
+  const pulse = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, { toValue: 1, duration: 700, useNativeDriver: true }),
+        Animated.timing(pulse, { toValue: 0, duration: 700, useNativeDriver: true }),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [pulse]);
+  const opacity = pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 0.45] });
+
+  const demoHero = HEROES.ferrugem;
+  const demoPublic = PUBLICS.a1;
+  const demoSabotage = SABOTAGE_CARDS.e1;
+  // Mesmo tamanho para as 3 cartas: tamanho do herói +15%.
+  const demoW = Math.round(STAGE_W * 0.55 * 1.15);
+  const demoH = Math.round(STAGE_H * 0.55 * 1.15);
+
+  return (
+    <Animated.View style={[tutStyle.sampleRow, { opacity }]}>
+      <View style={[tutStyle.sampleItem, tutStyle.sampleItemHero]}>
+        <Card
+          title={demoHero.name}
+          type="Hero"
+          attributes={demoHero}
+          heroClass={demoHero.class}
+          compact
+          width={demoW}
+          height={demoH}
+          image={CARD_IMAGES.herois?.[demoHero.id]}
+        />
+        <Text style={[tutStyle.sampleCaption, { color: '#ffd700' }]}>HERÓI</Text>
+      </View>
+      <View style={tutStyle.sampleItem}>
+        <Card
+          title={demoPublic.name}
+          type="Public"
+          attributes={{ bonusF: demoPublic.bonusF, bonusC: demoPublic.bonusC, bonusI: demoPublic.bonusI, bonusT: demoPublic.bonusT }}
+          compact
+          width={demoW}
+          height={demoH}
+          image={CARD_IMAGES.public?.[demoPublic.id]}
+        />
+        <Text style={[tutStyle.sampleCaption, { color: '#ff6b9d' }]}>PÚBLICO</Text>
+      </View>
+      <View style={tutStyle.sampleItem}>
+        <Card
+          title={demoSabotage.name}
+          type="Sabotage"
+          description={demoSabotage.description}
+          compact
+          width={demoW}
+          height={demoH}
+          image={CARD_IMAGES.sabotages?.[demoSabotage.id]}
+        />
+        <Text style={[tutStyle.sampleCaption, { color: '#e74c3c' }]}>SABOTAGEM</Text>
+      </View>
+    </Animated.View>
+  );
+};
+
+// Passo 6 do tutorial: animação em loop de um público sendo arrastado até o herói.
+const TutDragDemo = () => {
+  const move = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(move, { toValue: 1, duration: 1300, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+        Animated.delay(400),
+        Animated.timing(move, { toValue: 0, duration: 0, useNativeDriver: true }),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [move]);
+
+  // Sobe da mão (embaixo) até o herói (acima), surgindo e sumindo nas pontas.
+  const translateY = move.interpolate({ inputRange: [0, 1], outputRange: [52, -52] });
+  const opacity = move.interpolate({ inputRange: [0, 0.12, 0.85, 1], outputRange: [0, 1, 1, 0] });
+  const scale = move.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0.7, 0.9, 0.62] });
+
+  const pub = PUBLICS.a1;
+  return (
+    <View pointerEvents="none" style={tutStyle.dragDemoBox}>
+      <Text style={tutStyle.dragHintText}>PÚBLICO → HERÓI</Text>
+      <Animated.View style={[tutStyle.dragDemoCard, { opacity, transform: [{ translateY }, { scale }] }]}>
+        <Card
+          title={pub.name}
+          type="Public"
+          attributes={{ bonusF: pub.bonusF, bonusC: pub.bonusC, bonusI: pub.bonusI, bonusT: pub.bonusT }}
+          compact
+          width={44}
+          height={62}
+          image={CARD_IMAGES.public?.[pub.id]}
+        />
+      </Animated.View>
+    </View>
+  );
+};
+
+// Passo 5 do tutorial: carta estática por alguns segundos, depois a animação
+// de saída de campo, em looping. Tudo no MESMO tamanho (um só elemento).
+// A animação é desmontada assim que termina (senão o flash branco fica fixo).
+const TutHeroExitDemo = () => {
+  const [phase, setPhase] = useState('hold'); // 'hold' (carta parada) | 'exit' (saindo) | 'pause'
+  useEffect(() => {
+    if (phase === 'hold') {
+      const t = setTimeout(() => setPhase('exit'), 1800);
+      return () => clearTimeout(t);
+    }
+    if (phase === 'pause') {
+      const t = setTimeout(() => setPhase('hold'), 700);
+      return () => clearTimeout(t);
+    }
+  }, [phase]);
+  const hero = HEROES.ferrugem;
+  const demoCard = { ...hero, f: hero.fame, c: hero.charisma, i: hero.improv, t: hero.technique, clss: hero.class, image: CARD_IMAGES.herois?.[hero.id] };
+  return (
+    <View style={tutStyle.exitDemoBox}>
+      <View style={tutStyle.exitDemoScale}>
+        {phase === 'hold' && (
+          <Card
+            title={hero.name}
+            type="Hero"
+            attributes={hero}
+            heroClass={hero.class}
+            compact
+            image={CARD_IMAGES.herois?.[hero.id]}
+          />
+        )}
+        {phase === 'exit' && (
+          <DestroyCard key="exit" card={demoCard} onDone={() => setPhase('pause')} />
+        )}
+      </View>
+    </View>
+  );
+};
+
+const TutorialTip = ({ step, index, total, onContinue, onExit }) => {
+  const insets = useSafeAreaInsets();
+  const bounceRef = useRef(null);
+  if (!bounceRef.current) bounceRef.current = new Animated.Value(0);
+  const bounce = bounceRef.current;
+  // Animação de entrada da mensagem (fade + slide).
+  const tipOpacity = useRef(new Animated.Value(0)).current;
+  const tipTranslateY = useRef(new Animated.Value(24)).current;
+  // Pulse contínuo (glow pulsante) para chamar atenção na dica.
+  const pulseScale = useRef(new Animated.Value(1)).current;
+  // Focus zoom sutil.
+  const tipScale = useRef(new Animated.Value(1)).current;
+
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(bounce, { toValue: 1, duration: 520, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+        Animated.timing(bounce, { toValue: 0, duration: 520, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [bounce]);
+
+  useEffect(() => {
+    const pulseLoop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulseScale, { toValue: 1.025, duration: 1400, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+        Animated.timing(pulseScale, { toValue: 1, duration: 1400, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+      ])
+    );
+    pulseLoop.start();
+    return () => pulseLoop.stop();
+  }, [pulseScale]);
+
+  useEffect(() => {
+    tipOpacity.setValue(0);
+    tipTranslateY.setValue(24);
+    Animated.parallel([
+      Animated.timing(tipOpacity, { toValue: 1, duration: 320, useNativeDriver: true }),
+      Animated.timing(tipTranslateY, { toValue: 0, duration: 320, useNativeDriver: true }),
+    ]).start();
+  }, [tipOpacity, tipTranslateY]);
+
+  const pointingDown = step.target === 'hand' || step.target === 'buttons';
+  const arrowY = bounce.interpolate({ inputRange: [0, 1], outputRange: [0, pointingDown ? 12 : -12] });
+  // Passo 1 (layout): logo abaixo da barra central. Passos 4 e 5: no topo.
+  const rawPos = index === 1
+    ? { top: '53%' }
+    : (index === 4 || index === 5 || index === 6 || pointingDown) ? { top: 54 } : { bottom: 120 };
+  // Soma a área segura do aparelho (status bar no topo, barra de navegação embaixo).
+  const tipPos = rawPos.top !== undefined
+    ? { top: typeof rawPos.top === 'number' ? rawPos.top + insets.top : rawPos.top }
+    : { bottom: rawPos.bottom + insets.bottom };
+
+  return (
+    <Modal visible transparent animationType="fade" onRequestClose={() => {}}>
+      <View style={{ flex: 1 }} pointerEvents="box-none">
+        {/* Dimação do tabuleiro: os demais elementos ficam levemente escurecidos */}
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.25)' }} pointerEvents="box-none" />
+        <Animated.View
+          style={[
+            tutStyle.tip,
+            tipPos,
+            { opacity: tipOpacity, transform: [{ translateY: tipTranslateY }, { scale: tipScale }] },
+          ]}
+        >
+          <View style={tutStyle.headRow}>
+            <Text style={tutStyle.stepLabel}>PASSO {index} DE {total}</Text>
+            <View style={tutStyle.dotRow}>
+              {Array.from({ length: total }).map((_, i) => (
+                <View key={i} style={[tutStyle.dot, i < index ? tutStyle.dotOn : null]} />
+              ))}
+            </View>
+          </View>
+          <ScrollView style={tutStyle.body} showsVerticalScrollIndicator={false}>
+            <Text style={tutStyle.title}>{step.title}</Text>
+            {index === 1 ? (
+              <>
+                <Text style={tutStyle.text}>O tabuleiro mostra dois espetáculos, o seu lado e o do seu oponente.</Text>
+                <View style={tutStyle.gapLine} />
+                <View style={tutStyle.inlineRow}>
+                  <Text style={tutStyle.text}>Nas laterais esquerdas os Símbolos de APLAUSOS</Text>
+                  <Image source={require('../../assets/game/token_aplauso.png')} style={tutStyle.inlineIcon} />
+                  <Text style={tutStyle.text}>& VAIA</Text>
+                  <Image source={require('../../assets/game/token_vaia.png')} style={tutStyle.inlineIcon} />
+                  <Text style={tutStyle.text}>e ao centro uma barra de informações.</Text>
+                </View>
+              </>
+            ) : (
+              <Text style={tutStyle.text}>{step.text}</Text>
+            )}
+            {index === 2 && <TutSampleCards />}
+            {index === 5 && <TutHeroExitDemo />}
+          </ScrollView>
+          <Animated.Text style={[tutStyle.arrow, { transform: [{ translateY: arrowY }] }]}>
+            {pointingDown ? '▼' : '▲'}
+          </Animated.Text>
+          <TouchableOpacity style={tutStyle.continue} onPress={onContinue} activeOpacity={0.85}>
+            <Text style={tutStyle.continueText}>CONTINUAR →</Text>
+          </TouchableOpacity>
+        </Animated.View>
+        <TouchableOpacity style={[tutStyle.exit, { bottom: 18 + insets.bottom }]} onPress={onExit} activeOpacity={0.8}>
+          <Text style={tutStyle.exitText}>SAIR DO TUTORIAL</Text>
+        </TouchableOpacity>
+      </View>
+    </Modal>
+  );
+};
+
 const StageScreen = ({ route, navigation }) => {
+  const insets = useSafeAreaInsets();
   const { matchId, deckCards, oppDeckCards, mode, playerIdx } = route.params || {};
   const playerPid = playerIdx === 1 ? 'b' : 'a';
   const [gameState, setGameState] = useState(null);
   const [myPid, setMyPid] = useState(playerPid);
   const isMultiplayer = mode === 'Multiplayer';
-  const isLocal = mode === 'Local' || mode === 'Teste';
+  const tutorialMode = mode === 'Tutorial';
+  const isLocal = mode === 'Local' || mode === 'Teste' || mode === 'Tutorial';
   const testeMode = mode === 'Teste';
-  const svc = () => signalRService;
   const phase = gameState?.phase;
   const me = gameState?.p?.[myPid];
   const opponent = gameState?.p?.[myPid === 'a' ? 'b' : 'a'];
@@ -472,10 +994,9 @@ const StageScreen = ({ route, navigation }) => {
   const [sabotageWaiting, setSabotageWaiting] = useState(false);
   const [showOppHand, setShowOppHand] = useState(false);
   const [phaseBanner, setPhaseBanner] = useState(null);
-  const [sabBanner, setSabBanner] = useState(null);
   const [swapAudModal, setSwapAudModal] = useState(null);
   const [deactivateAudModal, setDeactivateAudModal] = useState(null);
-  const [aiAuto, setAiAuto] = useState(testeMode);
+  const [aiAuto, setAiAuto] = useState(testeMode || mode === 'Tutorial');
   const [diceSpinVal, setDiceSpinVal] = useState(0);
   const [diceResolving, setDiceResolving] = useState(false);
   const [diceFinished, setDiceFinished] = useState(false);
@@ -484,8 +1005,186 @@ const StageScreen = ({ route, navigation }) => {
   const heroPosRef = useRef({});
   const slotPosRef = useRef({});
   const [dragCard, setDragCard] = useState(null);
+  const [dropHot, setDropHot] = useState(null); // 'bastidores' | 'sabotagens' | null
+  const [resyncTick, setResyncTick] = useState(0); // força recarregar do servidor
+  const dropRectsRef = useRef({});
+  const dragPidRef = useRef(null);
+  const lastDragPosRef = useRef({ x: 0, y: 0 });
+  const lastHotRef = useRef(null);
   const [dragXY, setDragXY] = useState({ x: 0, y: 0 });
-  const eventosDropRef = useRef(null);
+  // Tutorial interativo: etapa atual e flag para esconder a dica durante a
+  // animação de resultado do confronto.
+  const [tutStep, setTutStep] = useState(0);
+  const [tutHidden, setTutHidden] = useState(false);
+  // ─── Tutorial interativo: passos e ações ────────────────────────────────
+  // Cada passo mostra uma dica sobre uma parte real do tabuleiro e, ao tocar
+  // em "Continuar", executa a ação da partida correspondente. A partida NÃO
+  // avança sozinha enquanto a dica está aberta.
+  const TUTORIAL_STEPS = [
+    {
+      title: 'LAYOUT DE BATALHA',
+      target: 'center',
+      text: 'O tabuleiro mostra dois espetáculos, o seu lado e o do seu oponente.\n\nNas laterais esquerdas os Símbolos de APLAUSOS e VAIA e ao centro uma barra de informações.',
+    },
+    {
+      title: 'MÃO DE CARTAS',
+      target: 'hand',
+      text: 'Esta é a sua mão. Você recebeu cartas iniciais do seu deck (máximo 45 cartas). As cartas de Sabotagem são compradas de uma pilha compartilhada com o oponente.',
+    },
+    {
+      title: 'IDENTIFICANDO OS TIPOS DE CARTAS',
+      target: 'hand',
+      text: 'As cartas são classificadas em três tipos: Heróis (🦸) vão para o palco, Públicos (🎟️) somam atributos aos heróis e Sabotagens (🎭) ativam efeitos na hora do Confronto.',
+    },
+    {
+      title: 'CAMPO DE BATALHA',
+      target: 'stage',
+      text: 'O campo de batalha tem 2 espaços (slots) para heróis. Enquanto vazio, nenhum herói está em confronto.',
+    },
+    {
+      title: 'POSICIONAMENTO DOS HERÓIS',
+      target: 'stage',
+      text: 'Cada herói ocupa um slot do palco. Um herói luta até cumprir o contrato (2 confrontos) e então sai de cena.',
+    },
+    {
+      title: 'PÚBLICOS',
+      target: 'stage',
+      text: 'Públicos podem ser equipados em um herói; cada público soma bônus aos atributos do herói.',
+    },
+    {
+      title: 'ATRIBUTOS (F/C/I/T)',
+      target: 'center',
+      text: 'Cada herói tem 4 atributos: Fama (F), Carisma (C), Improviso (I) e Técnica (T). No confronto, um atributo é sorteado (d4) e o maior vence.',
+    },
+    {
+      title: 'SELEÇÃO DE CARTA',
+      target: 'stage',
+      text: 'Demonstração: vamos colocar um herói da sua mão no primeiro slot do palco. Toque em "Continuar" para executar essa jogada.',
+    },
+    {
+      title: 'DEMONSTRAÇÃO DE UMA JOGODA',
+      target: 'stage',
+      text: 'Demonstração: vamos equipar um público da sua mão ao primeiro herói do palco. Toque em "Continuar" para executar.',
+    },
+    {
+      title: 'REAÇÃO DO OPOSTO',
+      target: 'center',
+      text: 'A máquina (oponente) faz sua preparação automaticamente: coloca heróis no seu palco e equipa públicos.',
+    },
+    {
+      title: 'BOTÕES E AÇÕES',
+      target: 'buttons',
+      text: 'Na barra central ficam a moeda da fase, o número de cartas de Sabotagens, os Bastidores e o botão Passar.',
+    },
+    {
+      title: 'UTILIZAÇÃO DOS BASTIDORES',
+      target: 'stage',
+      text: 'Demonstração: vamos mover uma carta da sua mão para o monte de bastidores (descarte). Toque em "Continuar" para executar.',
+    },
+    {
+      title: 'BOTÃO PASSAR',
+      target: 'buttons',
+      text: 'O botão "Passar" encerra a fase atual e avança para a próxima. Toque em "Continuar" para executar.',
+    },
+    {
+      title: 'EVOLUÇÃO DE UMA RODA',
+      target: 'center',
+      text: 'A cada confronto finalizado, os heróis cumprem o contrato (2 confrontos) e saem de cena; um novo ciclo começa.',
+    },
+    {
+      title: 'CONCLUSÃO',
+      target: 'center',
+      text: 'Você completou o tutorial da partida demonstrativa! Agora conhece cartas, palco, botões, bastidores, atributos e o fluxo da rodada. Toque em "Continuar" para voltar ao menu.',
+    },
+  ];
+
+  // Passo 6 (PÚBLICOS): coloca um herói aleatório em campo e garante uma
+  // carta de público na mão, para a demonstração de arrastar.
+  useEffect(() => {
+    if (!tutorialMode || tutStep !== 5) return;
+    setGameState(prev => {
+      if (!prev?.p?.a) return prev;
+      const next = JSON.parse(JSON.stringify(prev));
+      const me = next.p.a;
+
+      // Herói aleatório em campo (slot 0)
+      if (!(me.stage || []).some(Boolean)) {
+        let heroId = (me.hand || []).find(id => resolveCard(id)?._type === 'Hero');
+        if (!heroId) {
+          heroId = (me.deck || []).find(id => resolveCard(id)?._type === 'Hero');
+          if (heroId) {
+            me.deck = me.deck.filter(id => id !== heroId);
+            me.hand = me.hand || [];
+            me.hand.push(heroId);
+          }
+        }
+        if (heroId) {
+          const card = cardMap[heroId] || {};
+          me.hand = me.hand.filter(id => id !== heroId);
+          me.stage = me.stage || [null, null];
+          me.stage[0] = {
+            id: card.id || heroId,
+            name: card.name || 'Herói',
+            clss: card.class || card.clss || 'Palhaço',
+            f: card.fame !== undefined ? card.fame : (card.f !== undefined ? card.f : 4),
+            c: card.charisma !== undefined ? card.charisma : (card.c !== undefined ? card.c : 4),
+            i: card.improv !== undefined ? card.improv : (card.i !== undefined ? card.i : 4),
+            t: card.technique !== undefined ? card.technique : (card.t !== undefined ? card.t : 4),
+            aud: [],
+            image: card.image || CARD_IMAGES.herois?.[heroId],
+            contrato: card.contrato ?? 2,
+            _confrontos: 0,
+          };
+        }
+      }
+
+      // Garante um público na mão
+      const hasPublic = (me.hand || []).some(id => resolveCard(id)?._type === 'Public');
+      if (!hasPublic) {
+        const pubId = (me.deck || []).find(id => resolveCard(id)?._type === 'Public');
+        if (pubId) {
+          me.deck = me.deck.filter(id => id !== pubId);
+          me.hand = me.hand || [];
+          me.hand.push(pubId);
+        }
+      }
+      return next;
+    });
+  }, [tutorialMode, tutStep]);
+
+  const tutorialAdvance = () => {
+    const i = tutStep;
+    const handA = gameState?.p?.a?.hand || [];
+    const stageA = gameState?.p?.a?.stage || [];
+
+    if (i === 7) {
+      // SELEÇÃO DE CARTA: baixa 1 herói no slot 0 do palco.
+      const heroId = handA.find(id => resolveCard(id)?._type === 'Hero');
+      if (heroId) dispatchLocal('PLAY_HERO', { slotIdx: 0, cardId: heroId });
+    } else if (i === 8) {
+      // DEMONSTRAÇÃO DE UMA JOGODA: equipa 1 público no herói do slot 0.
+      const pubId = handA.find(id => resolveCard(id)?._type === 'Public');
+      if (pubId) dispatchLocal('ATTACH_AUDIENCE', { heroIdx: 0, cardId: pubId });
+    } else if (i === 9) {
+      // REAÇÃO DO OPOSTO: a máquina prepara.
+      dispatchAI('AI_PREP', {});
+    } else if (i === 11) {
+      // UTILIZAÇÃO DOS BASTIDORES: mover a primeira carta da mão para os bastidores.
+      if (handA.length > 0) {
+        const cardId = handA[0];
+        dispatchLocal('SEND_TO_BASTIDORES', { cardId, pid: 'a' });
+      }
+    } else if (i === 12 || i === 13) {
+      // BOTÃO PASSAR / EVOLUÇÃO DE UMA RODA: passa a fase atual.
+      dispatchLocal('PASS_PHASE');
+    } else if (i === 14) {
+      navigation.goBack();
+      return;
+    }
+    setTutStep(i + 1);
+  };
+  const sabotagensDropRef = useRef(null);
+  const bastidoresDropRef = useRef(null);
   const [destroyAnim, setDestroyAnim] = useState(null);
   const [destroyPos, setDestroyPos] = useState(null);
   const prevPhaseRef = useRef(null);
@@ -494,7 +1193,7 @@ const StageScreen = ({ route, navigation }) => {
 
   const applySabotageEffect = (pid) => {
     // In multiplayer the server is the single source of truth: it already
-    // applied the sabotage/event effects in ProcessNextEvent and broadcast the
+    // applied the sabotage/sabotage effects in ProcessNextSabotage and broadcast the
     // resulting stats. Re-applying locally here would double the buffs/nerfs.
     if (isMultiplayer) return;
     setGameState(prev => {
@@ -512,9 +1211,9 @@ const StageScreen = ({ route, navigation }) => {
       if (oppCard?.fx === 'negate') return prev;
       if (oppCard?.fx === 'negateForClass' && oppCard?.classReq && perfB?.clss === oppCard.classReq) return prev;
       if (pid === 'a') {
-        applyEventFxToPerf(perfA, perfB, cardId, 'a', me, opp);
+        applySabotageFxToPerf(perfA, perfB, cardId, 'a', me, opp);
       } else {
-        applyEventFxToPerf(perfB, perfA, cardId, 'b', me, opp);
+        applySabotageFxToPerf(perfB, perfA, cardId, 'b', me, opp);
       }
       next.confronto.rerollPending = perfA._rerollPending || perfB._rerollPending || false;
       next.confronto.rerollFrom = perfA._rerollPending ? perfA._rerollFrom : (perfB._rerollPending ? perfB._rerollFrom : undefined);
@@ -527,40 +1226,16 @@ const StageScreen = ({ route, navigation }) => {
     const hasSab = (c?.a?.sab || c?.b?.sab) && c?.a && c?.b;
     if (hasSab && !prevConfrontoRef.current) {
       prevConfrontoRef.current = c;
-      const sabA = c.a?.sab;
-      const sabB = c.b?.sab;
-      let msgA = null;
-      let msgB = null;
-
-      if (sabA) {
-        const cardA = resolveCard(sabA);
-        msgA = `${c.a?.name || 'Jogador 1'} USOU "${cardA.name}"`;
-      }
-      if (sabB) {
-        const cardB = resolveCard(sabB);
-        msgB = `${c.b?.name || 'Jogador 2'} USOU "${cardB.name}"`;
-      }
-
-      const timers = [];
-
-      if (msgA && msgB) {
-        timers.push(setTimeout(() => setSabBanner([{ text: msgA, side: 'a' }, { text: msgB, side: 'b' }]), 1500));
-        timers.push(setTimeout(() => { setSabBanner(null); applySabotageEffect('a'); }, 5500));
-        timers.push(setTimeout(() => applySabotageEffect('b'), 6000));
-      } else if (msgA) {
-        timers.push(setTimeout(() => setSabBanner([{ text: msgA, side: 'a' }]), 1500));
-        timers.push(setTimeout(() => { setSabBanner(null); applySabotageEffect('a'); }, 4000));
-      } else if (msgB) {
-        timers.push(setTimeout(() => setSabBanner([{ text: msgB, side: 'b' }]), 1500));
-        timers.push(setTimeout(() => { setSabBanner(null); applySabotageEffect('b'); }, 4000));
-      }
-
-      timersRef.current = timers;
+      // Sem mensagens de texto: os efeitos entram junto com a animação
+      // das cartas de sabotagem mostradas no confronto.
+      timersRef.current = [
+        setTimeout(() => applySabotageEffect('a'), 2500),
+        setTimeout(() => applySabotageEffect('b'), 3000),
+      ];
     } else if (!c?.a && !c?.b) {
       prevConfrontoRef.current = null;
       timersRef.current.forEach(t => clearTimeout(t));
       timersRef.current = [];
-      setSabBanner(null);
     }
   }, [gameState?.confronto]);
 
@@ -584,9 +1259,9 @@ const StageScreen = ({ route, navigation }) => {
       }
       if (phase === 'Sabotage' && opponent && !isLocal) {
         if (!opponent.sab) {
-          const eventCards = (opponent.hand || []).filter(id => { const c = resolveCard(id); return c?._type === 'Event'; });
-          if (eventCards.length > 0) {
-            const chosen = eventCards[Math.floor(Math.random() * eventCards.length)];
+          const sabotageCards = (opponent.hand || []).filter(id => { const c = resolveCard(id); return c?._type === 'Sabotage'; });
+          if (sabotageCards.length > 0) {
+            const chosen = sabotageCards[Math.floor(Math.random() * sabotageCards.length)];
             dispatchLocal('SELECT_SABOTAGE', { cardId: chosen, pid: 'b' });
           }
         }
@@ -607,55 +1282,56 @@ const buildInitialState = () => {
     if (!deckCards || deckCards.length === 0) {
       console.log('No deckCards, using MOCK_INITIAL_STATE');
       const mock = JSON.parse(JSON.stringify(MOCK_INITIAL_STATE));
+      if (mode === 'Local') mock.p.b.name = 'Jogador B';
       mock.p.a.deck = shuffleArray(mock.p.a.deck);
       mock.p.b.deck = shuffleArray(mock.p.b.deck);
-      mock.sharedEventDeck = shuffleArray(mock.sharedEventDeck);
+      mock.sharedSabotageDeck = shuffleArray(mock.sharedSabotageDeck);
       return mock;
     }
     console.log('Building initial state from deckCards:', deckCards.length, 'cards');
     
     const heroes = deckCards.filter(c => (c._type || c.type) === 'Hero');
     const publics = deckCards.filter(c => (c._type || c.type) === 'Public' || c._type === 'audience');
-    const eventsA = deckCards.filter(c => (c._type || c.type) === 'Event').map(c => c.id || c.cardId);
+    const sabotagesA = deckCards.filter(c => (c._type || c.type) === 'Sabotage').map(c => c.id || c.cardId);
 
-    const nonEvents = [...heroes, ...publics];
+    const nonSabotages = [...heroes, ...publics];
 
     // Build opponent's deck
-    let nonEventsB = [...nonEvents];
-    let eventsB = [...eventsA];
+    let nonSabotagesB = [...nonSabotages];
+    let sabotagesB = [...sabotagesA];
     if (oppDeckCards && oppDeckCards.length > 0) {
       const heroesB = oppDeckCards.filter(c => (c._type || c.type) === 'Hero');
       const publicsB = oppDeckCards.filter(c => (c._type || c.type) === 'Public' || c._type === 'audience');
-      const eventsBCards = oppDeckCards.filter(c => (c._type || c.type) === 'Event').map(c => c.id || c.cardId);
-      nonEventsB = [...heroesB, ...publicsB];
-      eventsB = eventsBCards;
+      const sabotagesBCards = oppDeckCards.filter(c => (c._type || c.type) === 'Sabotage').map(c => c.id || c.cardId);
+      nonSabotagesB = [...heroesB, ...publicsB];
+      sabotagesB = sabotagesBCards;
     }
 
-    // Mix the events from BOTH decks and shuffle the shared pool, so players
-    // draw randomly from the shared event area (no player-specific ordering).
-    // Fallback to the default global events if neither deck submitted any.
-    const mixedEvents = [...eventsA, ...eventsB];
-    const sharedEvents = shuffleArray(
-      mixedEvents.length > 0
-        ? mixedEvents
+    // Mix the sabotages from BOTH decks and shuffle the shared pool, so players
+    // draw randomly from the shared sabotage area (no player-specific ordering).
+    // Fallback to the default global sabotages if neither deck submitted any.
+    const mixedSabotages = [...sabotagesA, ...sabotagesB];
+    const sharedSabotages = shuffleArray(
+      mixedSabotages.length > 0
+        ? mixedSabotages
         : ['e1', 'e2', 'e3', 'e4', 'e5', 'e6', 'e7', 'e8', 'e9', 'e10']
     );
-    const shuffledNonEventsA = shuffleArray(nonEvents);
-    const handA = shuffledNonEventsA.slice(0, 5).map(c => c.id || c.cardId);
-    const deckA = shuffledNonEventsA.slice(5).map(c => c.id || c.cardId);
-    if (sharedEvents.length > 0) handA.push(sharedEvents.pop());
+    const shuffledNonSabotagesA = shuffleArray(nonSabotages);
+    const handA = shuffledNonSabotagesA.slice(0, 5).map(c => c.id || c.cardId);
+    const deckA = shuffledNonSabotagesA.slice(5).map(c => c.id || c.cardId);
+    if (sharedSabotages.length > 0) handA.push(sharedSabotages.pop());
     
-    const shuffledNonEventsB = shuffleArray(nonEventsB);
-    const handB = shuffledNonEventsB.slice(0, 5).map(c => c.id || c.cardId);
-    const deckB = shuffledNonEventsB.slice(5).map(c => c.id || c.cardId);
-    if (sharedEvents.length > 0) handB.push(sharedEvents.pop());
+    const shuffledNonSabotagesB = shuffleArray(nonSabotagesB);
+    const handB = shuffledNonSabotagesB.slice(0, 5).map(c => c.id || c.cardId);
+    const deckB = shuffledNonSabotagesB.slice(5).map(c => c.id || c.cardId);
+    if (sharedSabotages.length > 0) handB.push(sharedSabotages.pop());
 
     return {
       matchId: matchId || 'local-match',
       phase: 'Prep1A',
       turn: 'a',
       currentCycle: 1,
-      sharedEventDeck: sharedEvents,
+      sharedSabotageDeck: sharedSabotages,
       p: {
         a: {
           name: 'Artista',
@@ -671,7 +1347,7 @@ const buildInitialState = () => {
           _bastidoresSent: 0,
         },
          b: {
-           name: 'A Máquina',
+           name: mode === 'Local' ? 'Jogador B' : 'A Máquina',
            hand: handB,
            stage: [null, null],
            deck: deckB,
@@ -713,8 +1389,7 @@ const buildInitialState = () => {
 
     (async () => {
       try {
-        const res = await fetch(API_CARDS_URL);
-        const data = await res.json();
+        const data = await loadCards();
         const updatedMap = { ...map };
         (data.heroes || []).forEach(c => { 
           updatedMap[c.id] = { ...c, _type: 'Hero', image: CARD_IMAGES.herois?.[c.id] }; 
@@ -722,8 +1397,8 @@ const buildInitialState = () => {
         (data.publics || []).forEach(c => { 
           updatedMap[c.id] = { ...c, _type: 'Public', image: CARD_IMAGES.public?.[c.id] }; 
         });
-        (data.events || []).forEach(c => { 
-          updatedMap[c.id] = { ...c, _type: 'Event', image: CARD_IMAGES.events?.[c.id] }; 
+        (data.sabotages || []).forEach(c => { 
+          updatedMap[c.id] = { ...c, _type: 'Sabotage', image: CARD_IMAGES.sabotages?.[c.id] }; 
         });
         setCardMap(updatedMap);
       } catch (e) {
@@ -732,48 +1407,84 @@ const buildInitialState = () => {
     })();
   }, [deckCards]);
 
+  // Estado inicial dos modos offline (Local/IA/Tutorial): motor local.
   useEffect(() => {
-    const handler = (state) => {
-      // Always trust the server's yourPid to ensure correct player assignment in online mode
-      if (!isLocal && state?.yourPid) {
-        setMyPid(state.yourPid);
-      }
-      setGameState(state);
-    };
-    const actionHandler = (action, msg) => {
-      console.log('SignalR Action:', action, msg);
-      if (action === 'ERROR') {
-        console.error('SERVER ERROR:', msg);
-        Alert.alert('Erro ao Equipar', msg || 'Servidor rejeitou a ação.');
-      }
-    };
-    signalRService.on('StateUpdate', handler);
-    signalRService.on('ReceiveAction', actionHandler);
-    signalRService.on('PlayerAssigned', (pid) => { if (pid && !isLocal) setMyPid(pid); });
-    if (!isLocal) {
-      const retryJoin = (attempt = 0) => {
-        signalRService.joinMatch(matchId).catch((e) => {
-          console.log('joinMatch failed, retry', attempt, e);
-          if (attempt < 10) setTimeout(() => retryJoin(attempt + 1), 300);
-        });
-      };
-      retryJoin();
-      // Re-join on reconnect (mobile connections drop and reconnect, losing group membership)
-      signalRService.onReconnected(() => { signalRService.joinMatch(matchId).catch(() => {}); });
-    }
-
-    // Fallback: only build local initial state for Local/AI; online must wait for server
+    if (isMultiplayer) return;
     const timer = setTimeout(() => {
-      setGameState(prev => prev || (isMultiplayer ? null : buildInitialState()));
+      setGameState(prev => prev || buildInitialState());
     }, 2500);
-
-    return () => {
-      signalRService.off('StateUpdate');
-      signalRService.off('ReceiveAction');
-      signalRService.off('PlayerAssigned');
-      clearTimeout(timer);
-    };
+    return () => clearTimeout(timer);
   }, [matchId]);
+
+  // ── Multiplayer via Supabase ──────────────────────────────
+  // Estado público em salas.estado + dados privados em partida_jogadores.
+  // O cliente NUNCA cria a partida online: só lê e reage ao servidor.
+  // Carrega o estado oficial uma única vez por gatilho (sem consultas duplicadas).
+  const supabaseLoadingRef = useRef(false);
+  const loadFromServer = async () => {
+    if (!isMultiplayer || supabaseLoadingRef.current) return;
+    supabaseLoadingRef.current = true;
+    try {
+      // Sessão local (sem ida à rede): o RLS valida o JWT no banco.
+      const { data: { session } } = await supabase.auth.getSession();
+      const user = session?.user;
+      if (!user) return;
+      const { data: sala, error } = await supabase
+        .from('salas')
+        .select('id, codigo, status, estado, host_id')
+        .eq('id', matchId)
+        .single();
+      if (error || !sala) return;
+      const { data: mine } = await supabase
+        .from('partida_jogadores')
+        .select('jogador_id, mao, baralho, descarte')
+        .eq('sala_id', matchId)
+        .eq('jogador_id', user.id)
+        .maybeSingle();
+
+      const seat = sala.host_id === user.id ? 'a' : 'b';
+      setMyPid(seat);
+
+      const pub = sala.estado || {};
+      if (!pub.phase) return; // ainda não inicializada
+      const merged = mergeServerState(pub, { hand: mine?.mao || [], discard: mine?.descarte || [] }, seat);
+      merged.matchId = matchId;
+      merged.p[seat] = { ...merged.p[seat], deck: mine?.baralho || [] };
+      setGameState(merged);
+    } catch (e) {
+      console.warn('Supabase state load:', e.message);
+    } finally {
+      supabaseLoadingRef.current = false;
+    }
+  };
+
+  // Assinatura do Realtime (criada UMA vez; não é recriada a cada recarga).
+  useEffect(() => {
+    if (!isMultiplayer) return;
+    let channel = null;
+    let lastReload = 0;
+    loadFromServer();
+    channel = supabase
+      .channel(`sala:${matchId}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'salas', filter: `id=eq.${matchId}` }, () => {
+        // Coalesce: no máximo 1 recarga a cada 600ms...
+        const now = Date.now();
+        if (now - lastReload < 600) return;
+        lastReload = now;
+        // ...e ignora o eco da própria ação (a resposta da função já aplicou).
+        if (now - (lastServerApplyRef.current || 0) < 900) return;
+        loadFromServer();
+      })
+      .subscribe();
+    return () => {
+      if (channel) supabase.removeChannel(channel);
+    };
+  }, [matchId, isMultiplayer]);
+
+  // Ressincronização pedida por falha de ação (fora da assinatura).
+  useEffect(() => {
+    if (isMultiplayer && resyncTick > 0) loadFromServer();
+  }, [resyncTick]);
 
   useEffect(() => {
     if (gameState?.gameOver) {
@@ -797,9 +1508,8 @@ const buildInitialState = () => {
   const currentOpp = gameState?.p?.[currentPid === 'a' ? 'b' : 'a'];
   const isMyTurn = isLocal
     ? (phase === 'Sabotage' || phase === 'PickA' || phase === 'PickB' || phase?.includes('Prep'))
-    : (myPid === 'a'
-      ? (phase?.includes('A') && !phase?.includes('B'))
-      : (phase?.includes('B') && !phase?.includes('A')));
+    // Multiplayer: o estado oficial diz de quem é o turno.
+    : (gameState?.turn ? gameState.turn === myPid : false);
   const isTurnB = isLocal ? currentPid === 'b' : (!isMyTurn && (phase?.includes('A') || phase?.includes('B')));
   const topTurnLabel = isTurnB;
   const bottomTurnLabel = isLocal ? !isTurnB : isMyTurn;
@@ -934,11 +1644,14 @@ const buildInitialState = () => {
           if (next.phase === 'Prep1B') {
             next.phase = 'Prep2A';
             if (opp.deck && opp.deck.length > 0) opp.hand.push(opp.deck.pop());
-            if (next.sharedEventDeck && next.sharedEventDeck.length > 0) opp.hand.push(next.sharedEventDeck.pop());
+            if (next.sharedSabotageDeck && next.sharedSabotageDeck.length > 0) opp.hand.push(next.sharedSabotageDeck.pop());
             if (me.deck && me.deck.length > 0) me.hand.push(me.deck.pop());
-            if (next.sharedEventDeck && next.sharedEventDeck.length > 0) me.hand.push(next.sharedEventDeck.pop());
+            if (next.sharedSabotageDeck && next.sharedSabotageDeck.length > 0) me.hand.push(next.sharedSabotageDeck.pop());
           } else if (next.phase === 'Prep2B') {
             next.phase = 'Sabotage';
+            // Cada confronto exige nova escolha: limpa restos do anterior.
+            next.p.a.sab = null;
+            next.p.b.sab = null;
           } else if (next.phase === 'Sabotage') {
             next.phase = 'PickA';
           }
@@ -981,10 +1694,10 @@ const buildInitialState = () => {
             // (only resets counters). Audience persists on heroes up to the 5 cap.
             if (me.deck && me.deck.length > 0) me.hand.push(me.deck.pop());
             if (opp.deck && opp.deck.length > 0) opp.hand.push(opp.deck.pop());
-            next.sharedEventDeck = next.sharedEventDeck || ['e1', 'e2', 'e3', 'e4', 'e5'];
-            if (next.sharedEventDeck.length > 0) {
-              me.hand.push(next.sharedEventDeck.pop());
-              if (next.sharedEventDeck.length > 0) opp.hand.push(next.sharedEventDeck.pop());
+            next.sharedSabotageDeck = next.sharedSabotageDeck || ['e1', 'e2', 'e3', 'e4', 'e5'];
+            if (next.sharedSabotageDeck.length > 0) {
+              me.hand.push(next.sharedSabotageDeck.pop());
+              if (next.sharedSabotageDeck.length > 0) opp.hand.push(next.sharedSabotageDeck.pop());
             }
             me.maxAud = 0; me.maxDraw = 0; me.maxEv = 0;
             opp.maxAud = 0; opp.maxDraw = 0; opp.maxEv = 0;
@@ -1029,11 +1742,11 @@ const buildInitialState = () => {
       if (p === 'Sabotage' && !aiSabotageRef.current) {
         if (opp.sab) { aiSabotageRef.current = true; return; }
         aiSabotageRef.current = true;
-        const eventCards = opp.hand.filter(id => {
+        const sabotageCards = opp.hand.filter(id => {
           const c = resolveCard(id);
-          return c._type === 'Event';
+          return c._type === 'Sabotage';
         });
-        const cardId = eventCards.length > 0 ? eventCards[0] : null;
+        const cardId = sabotageCards.length > 0 ? sabotageCards[0] : null;
         const delay = me.sab ? 300 : 1500;
         setTimeout(() => { try { dispatchAI('AI_SELECT_SABOTAGE', { cardId }); } catch(e) { console.error('AI_SELECT_SABOTAGE error:', e); } }, delay);
         return;
@@ -1061,6 +1774,7 @@ const buildInitialState = () => {
       aiCloseRef.current = false;
     }
   }, [aiAuto]);
+
 
   useEffect(() => {
     const c = gameState?.confronto;
@@ -1157,23 +1871,23 @@ const buildInitialState = () => {
 
   const resolveCard = (input) => {
     const id = typeof input === 'string' ? input : (input?.id || String(input));
-    const known = cardMap[id] || EVENT_CARDS[id] || PUBLICS[id] || HEROES[id];
-    const type = known && (known._type === 'Hero' || known._type === 'Public' || known._type === 'Event')
+    const known = cardMap[id] || SABOTAGE_CARDS[id] || PUBLICS[id] || HEROES[id];
+    const type = known && (known._type === 'Hero' || known._type === 'Public' || known._type === 'Sabotage')
       ? known._type
       : inferCardType(id);
     const image = known?.image || (type === 'Hero' ? CARD_IMAGES.herois?.[id]
       : type === 'Public' ? CARD_IMAGES.public?.[id]
-      : CARD_IMAGES.events?.[id]);
+      : CARD_IMAGES.sabotages?.[id]);
     return known ? { ...known, _type: type, image } : { id, name: id, _type: type, class: 'palhaco', image };
   };
 
   const getHand = (hand) => (hand || []).map(id => resolveCard(id));
   const myHand = getHand(bottomP?.hand);
   const oppHand = getHand(topP?.hand);
-  const myEvents = myHand.filter(c => c._type === 'Event');
-  const myHeroesPublic = myHand.filter(c => c._type !== 'Event');
-  const oppEvents = oppHand.filter(c => c._type === 'Event');
-  const oppHeroesPublic = oppHand.filter(c => c._type !== 'Event');
+  const mySabotages = myHand.filter(c => c._type === 'Sabotage');
+  const myHeroesPublic = myHand.filter(c => c._type !== 'Sabotage');
+  const oppSabotages = oppHand.filter(c => c._type === 'Sabotage');
+  const oppHeroesPublic = oppHand.filter(c => c._type !== 'Sabotage');
 
   const canAct = () => {
     if (!gameState || gameState.pendingChoice || gameState.confronto || phase === 'GameOver') return false;
@@ -1193,12 +1907,12 @@ const buildInitialState = () => {
     perf._ta = (perf.t || 4) + perf._audT + (perf._fxt || 0);
   };
 
-const applyEventFxToPerf = (myPerf, oppPerf, cardId, pid, meData, oppData) => {
+const applySabotageFxToPerf = (myPerf, oppPerf, cardId, pid, meData, oppData) => {
       const card = cardMap[cardId] || resolveCard(cardId);
       if (!card || !card.fx) return;
       if (card.classReq && myPerf?.clss !== card.classReq) return;
       const fx = card.fx;
-    const effConfig = getEventEffect(cardId);
+    const effConfig = getSabotageEffect(cardId);
     const saboteur = pid === 'a' ? meData : oppData;
     const victim = pid === 'a' ? oppData : meData;
     if (fx.startsWith('buff') || fx.startsWith('nerf')) {
@@ -1255,7 +1969,7 @@ const applyEventFxToPerf = (myPerf, oppPerf, cardId, pid, meData, oppData) => {
         const card = resolveCard(cardId);
         if (card.classReq && myPerf?.clss !== card.classReq) return;
 
-        // Set flag on the performer who used the event, so they can choose opponent's audience
+        // Set flag on the performer who used the sabotage, so they can choose opponent's audience
         if (myPerf) {
           myPerf._deactivateAudRequested = true;
           myPerf._deactivateAudFrom = pid;
@@ -1339,8 +2053,113 @@ const applyEventFxToPerf = (myPerf, oppPerf, cardId, pid, meData, oppData) => {
     };
   };
 
+  // Combina o estado público do servidor com os dados privados do jogador logado.
+  const mergeServerState = (pub, you, seat) => {
+    const merged = JSON.parse(JSON.stringify(pub || {}));
+    merged.yourPid = seat;
+    merged.version = pub?.version ?? 0;
+    merged.p = merged.p || {};
+    const oppKey = seat === 'a' ? 'b' : 'a';
+    if (you) {
+      merged.p[seat] = { ...(merged.p[seat] || {}), hand: you.hand || [], discard: you.discard || [] };
+      // Mantém o tamanho do deck correto para o HUD (o conteúdo real só vem no load).
+      if (Array.isArray(you.deck)) merged.p[seat].deck = you.deck;
+      else if (typeof you.deckCount === 'number') merged.p[seat].deck = new Array(you.deckCount).fill('?');
+    }
+    // Adversário: só contagem, nunca as cartas.
+    merged.p[oppKey] = { ...(merged.p[oppKey] || {}), hand: [] };
+    merged.sharedSabotageDeck = new Array(Number(merged.sharedSabotageCount || 0)).fill('?');
+    return merged;
+  };
+
+  // Envia a ação para o servidor autoritativo (Supabase Edge Function).
+  const actionInFlightRef = useRef(false);
+  const lastServerApplyRef = useRef(0);
+  const [lastTiming, setLastTiming] = useState(null); // diagnóstico de latência (só multiplayer)
+  const sendServerAction = async (action, payload = {}) => {
+    if (actionInFlightRef.current) return; // evita envio duplicado
+    actionInFlightRef.current = true;
+    try {
+      const expectedVersion = gameState?.version;
+      const { data, error } = await supabase.functions.invoke('vd-engine', {
+        body: { matchId, action, payload, expectedVersion },
+      });
+      if (error) {
+        // Extrai a mensagem real do corpo da resposta (não só "non-2xx").
+        let msg = error.message;
+        let status = null;
+        try {
+          const res = error.context;
+          status = res?.status ?? null;
+          const text = await res?.text?.();
+          if (text) {
+            try {
+              const body = JSON.parse(text);
+              msg = body?.error || body?.message || text;
+              if (body?.stage) msg = `[${body.stage}] ${msg}`;
+            } catch (e2) {
+              msg = text.slice(0, 200); // corpo não-JSON (erro de infraestrutura)
+            }
+          }
+        } catch (e) {}
+        console.error('[vd-engine]', status, msg);
+        throw new Error(status ? `[${status}] ${msg}` : msg);
+      }
+      if (data?.error) throw new Error(data.error);
+      // Diagnóstico de latência (ms): auth / load / engine / persist / total
+      if (data?.timing) {
+        console.log('[vd-engine timing]', data.timing);
+        setLastTiming(data.timing);
+      }
+      // Aplica o estado devolvido pelo servidor (já com a versão nova).
+      if (data?.state) {
+        const seat = data.seat || data.state?.you?.seat || myPid;
+        lastServerApplyRef.current = Date.now();
+        setGameState(mergeServerState(data.state, data.state.you, seat));
+      }
+    } catch (e) {
+      // Volta ao estado oficial do servidor (desfaz a atualização otimista).
+      setResyncTick((t) => t + 1);
+      Alert.alert('Ação não aplicada', e.message || 'Tente novamente.');
+    } finally {
+      actionInFlightRef.current = false;
+    }
+  };
+
+  // Multiplayer: manda para o servidor. Offline: aplica no motor local.
+  const act = (action, payload) => {
+    if (isMultiplayer) {
+      // Servidor é a autoridade: a resposta/Realtime atualiza a tela.
+      sendServerAction(action, payload);
+      return;
+    }
+    dispatchLocal(action, payload);
+  };
+
+  // Ações que só existem no servidor (escolhas pendentes).
+  const serverOnly = (action, payload) => {
+    if (isMultiplayer) sendServerAction(action, payload);
+  };
+
   const dispatchLocal = (action, payload) => {
     if (isMultiplayer) return;
+
+    // Normaliza os nomes das ações recebidas pela interface.
+    // Isso afeta somente o motor local, nunca as ações do Supabase.
+    const localActionAliases = {
+      playHero: 'PLAY_HERO',
+      attachAudience: 'ATTACH_AUDIENCE',
+      selectSabotage: 'SELECT_SABOTAGE',
+      pickPerformer: 'PICK_PERFORMER',
+      rollDice: 'ROLL_DICE',
+      rerollDice: 'REROLL_DICE',
+      acceptReroll: 'ACCEPT_REROLL',
+      closeConfronto: 'CLOSE_CONFRONTO',
+      pass: 'PASS_PHASE',
+    };
+
+    action = localActionAliases[action] || action;
+
     setGameState(prev => {
       if (!prev) return prev;
       let next = JSON.parse(JSON.stringify(prev));
@@ -1357,22 +2176,25 @@ const applyEventFxToPerf = (myPerf, oppPerf, cardId, pid, meData, oppData) => {
           const { cardId, pid } = payload;
           const player = pid === 'b' ? opp : me;
           const isPrepPhase = isPrep(next.phase);
-          if (!player || !isPrepPhase) break;
-          if (!cardId || !(player.hand || []).includes(cardId)) break;
+          if (!player || !isPrepPhase) { Alert.alert('Ação indisponível', 'Envie aos bastidores apenas na sua fase de preparação.'); break; }
+          if (!cardId || !(player.hand || []).includes(cardId)) { Alert.alert('Ação indisponível', 'Essa carta não está na sua mão.'); break; }
           const sent = player._bastidoresSent || 0;
-          if (sent >= 2) break;
+          if (sent >= 2) { Alert.alert('Limite', 'Você já enviou 2 cartas aos bastidores nesta fase.'); break; }
           player.hand = player.hand.filter(id => id !== cardId);
-          next.sharedEventDeck = next.sharedEventDeck || [];
-          next.sharedEventDeck.push(cardId);
-          next.sharedEventDeck = shuffleArray(next.sharedEventDeck);
+          // Vai para os bastidores (descarte do jogador)...
+          player.discard = player.discard || [];
+          player.discard.push(cardId);
           player._bastidoresSent = sent + 1;
-          if (player.deck && player.deck.length > 0) {
+          // ...e compra 1 do PRÓPRIO deck (máx. 3 por turno; nunca da pilha de sabotagens).
+          if ((player._bastidoresDraws || 0) < 3 && player.deck && player.deck.length > 0) {
             player.hand.push(player.deck.pop());
+            player._bastidoresDraws = (player._bastidoresDraws || 0) + 1;
           }
           break;
         }
         case 'PLAY_HERO': {
-          const { slotIdx, cardId } = payload;
+          const { cardId } = payload;
+          const slotIdx = payload.slotIdx ?? payload.stageIdx;
           const target = isLocal ? cur : me;
           const card = cardMap[cardId] || { id: cardId, name: 'Herói', f: 4, c: 4, i: 4, t: 4, clss: 'Palhaço', aud: [] };
           target.hand = target.hand.filter(id => id !== cardId);
@@ -1444,19 +2266,19 @@ const applyEventFxToPerf = (myPerf, oppPerf, cardId, pid, meData, oppData) => {
             next.phase = 'Prep1B';
             if (isLocal) {
               if (opp.deck && opp.deck.length > 0) opp.hand.push(opp.deck.pop());
-              if (next.sharedEventDeck && next.sharedEventDeck.length > 0) opp.hand.push(next.sharedEventDeck.pop());
+              if (next.sharedSabotageDeck && next.sharedSabotageDeck.length > 0) opp.hand.push(next.sharedSabotageDeck.pop());
             }
           } else if (next.phase === 'Prep1B') {
             next.phase = 'Prep2A';
             if (isLocal) {
               if (me.deck && me.deck.length > 0) me.hand.push(me.deck.pop());
-              if (next.sharedEventDeck && next.sharedEventDeck.length > 0) me.hand.push(next.sharedEventDeck.pop());
+              if (next.sharedSabotageDeck && next.sharedSabotageDeck.length > 0) me.hand.push(next.sharedSabotageDeck.pop());
             }
           } else if (next.phase === 'Prep2A') {
             next.phase = 'Prep2B';
             if (isLocal) {
               if (opp.deck && opp.deck.length > 0) opp.hand.push(opp.deck.pop());
-              if (next.sharedEventDeck && next.sharedEventDeck.length > 0) opp.hand.push(next.sharedEventDeck.pop());
+              if (next.sharedSabotageDeck && next.sharedSabotageDeck.length > 0) opp.hand.push(next.sharedSabotageDeck.pop());
             }
           } else if (next.phase === 'Prep2B') {
             next.phase = 'Sabotage';
@@ -1471,7 +2293,7 @@ const applyEventFxToPerf = (myPerf, oppPerf, cardId, pid, meData, oppData) => {
           } else if (next.phase === 'PickB' || next.phase === 'Chain') {
             if (!next.confronto) {
               const myHero = me.stage.find(s => s !== null) || { name: 'Artista', f: 0, c: 0, i: 0, t: 0, aud: [] };
-              const oppHero = opp.stage.find(s => s !== null) || { name: 'A Máquina', f: 0, c: 0, i: 0, t: 0, aud: [] };
+              const oppHero = opp.stage.find(s => s !== null) || { name: isLocal ? 'Jogador B' : 'A Máquina', f: 0, c: 0, i: 0, t: 0, aud: [] };
               const perfA = prepConfrontoPerformer(myHero);
               const perfB = prepConfrontoPerformer(oppHero);
               if (me.sab) { perfA.sab = me.sab; me.sab = null; }
@@ -1489,7 +2311,7 @@ const applyEventFxToPerf = (myPerf, oppPerf, cardId, pid, meData, oppData) => {
           break;
         }
         case 'PICK_PERFORMER': {
-          const { slotIdx } = payload;
+          const slotIdx = payload.slotIdx ?? payload.heroIdx;
           const actor = isLocal ? cur : me;
           const pickedIsB = isLocal && (next.phase === 'PickB' || curPid === 'b');
 
@@ -1508,7 +2330,7 @@ const applyEventFxToPerf = (myPerf, oppPerf, cardId, pid, meData, oppData) => {
             // Check if Player B needs to pick or auto-pick
             const heroesB = (next.p.b.stage || []).filter(s => s !== null);
             if (heroesB.length <= 1) {
-              const heroB = heroesB[0] || { name: 'A Máquina', f: 0, c: 0, i: 0, t: 0, aud: [] };
+              const heroB = heroesB[0] || { name: isLocal ? 'Jogador B' : 'A Máquina', f: 0, c: 0, i: 0, t: 0, aud: [] };
               const perfB = prepConfrontoPerformer(heroB);
               if (next.p.b.sab && next.p.b.sab !== 'skip') { perfB.sab = next.p.b.sab; }
               next.p.b.sab = null;
@@ -1630,14 +2452,16 @@ const applyEventFxToPerf = (myPerf, oppPerf, cardId, pid, meData, oppData) => {
                   const heroA = heroesA[0] || { name: 'Artista', f: 0, c: 0, i: 0, t: 0, aud: [] };
                   const perfA = prepConfrontoPerformer(heroA);
                   if (next.p.a.sab && next.p.a.sab !== 'skip') { perfA.sab = next.p.a.sab; }
+                  next.p.a.sab = null;
                   next.selectedPerfA = perfA;
                   next.phase = 'PickB';
 
                   const heroesB = (next.p.b.stage || []).filter(s => s !== null);
                   if (heroesB.length <= 1) {
-                    const heroB = heroesB[0] || { name: 'A Máquina', f: 0, c: 0, i: 0, t: 0, aud: [] };
+                    const heroB = heroesB[0] || { name: isLocal ? 'Jogador B' : 'A Máquina', f: 0, c: 0, i: 0, t: 0, aud: [] };
                     const perfB = prepConfrontoPerformer(heroB);
                     if (next.p.b.sab && next.p.b.sab !== 'skip') { perfB.sab = next.p.b.sab; }
+                    next.p.b.sab = null;
                     next.confronto = {
                       a: next.selectedPerfA,
                       b: perfB,
@@ -1697,18 +2521,22 @@ const applyEventFxToPerf = (myPerf, oppPerf, cardId, pid, meData, oppData) => {
           }
           next.confronto = null;
           next.winner = null;
+          next.p.a.sab = null;
+          next.p.b.sab = null;
           next.currentCycle = (next.currentCycle || 1) + 1;
           next.phase = 'Prep1A';
           me._bastidoresSent = 0;
           opp._bastidoresSent = 0;
+          me._bastidoresDraws = 0;
+          opp._bastidoresDraws = 0;
           if (next.currentCycle > 1) {
             if (me.deck && me.deck.length > 0) me.hand.push(me.deck.pop());
-            if (next.sharedEventDeck && next.sharedEventDeck.length > 0) me.hand.push(next.sharedEventDeck.pop());
+            if (next.sharedSabotageDeck && next.sharedSabotageDeck.length > 0) me.hand.push(next.sharedSabotageDeck.pop());
             if (!isLocal && opp.deck && opp.deck.length > 0) opp.hand.push(opp.deck.pop());
-            if (!isLocal && next.sharedEventDeck && next.sharedEventDeck.length > 0) opp.hand.push(next.sharedEventDeck.pop());
+            if (!isLocal && next.sharedSabotageDeck && next.sharedSabotageDeck.length > 0) opp.hand.push(next.sharedSabotageDeck.pop());
             if (me._extraDraw) {
               if (me.deck && me.deck.length > 0) me.hand.push(me.deck.pop());
-              if (next.sharedEventDeck && next.sharedEventDeck.length > 0) me.hand.push(next.sharedEventDeck.pop());
+              if (next.sharedSabotageDeck && next.sharedSabotageDeck.length > 0) me.hand.push(next.sharedSabotageDeck.pop());
               me._extraDraw = false;
             }
           }
@@ -1724,23 +2552,25 @@ const applyEventFxToPerf = (myPerf, oppPerf, cardId, pid, meData, oppData) => {
   };
 
     const handleRerollDice = () => {
-      try { svc().rerollDice(matchId); } catch (e) {}
-      dispatchLocal('REROLL_DICE');
+      act('rerollDice', {});
     };
     const handleAcceptReroll = () => {
-      try { svc().acceptReroll(matchId); } catch (e) {}
-      dispatchLocal('ACCEPT_REROLL');
+      act('acceptReroll', {});
     };
     const handleCloseConfronto = () => {
-      try { svc().closeConfronto(matchId); } catch (e) {}
-      dispatchLocal('CLOSE_CONFRONTO');
+      act('closeConfronto', {});
     };
 
     const handleCardTap = (card, ownerPid = myPid) => {
      if (!card || !card.id) return;
      if (gameState?.pendingChoice) return;
      setPreviewCard(card);
-     if (!canAct()) return;
+     if (!canAct()) {
+       if (isMultiplayer && gameState?.turn && gameState.turn !== myPid) {
+         Alert.alert('Não é a sua vez', `Agora é a vez de ${gameState?.p?.[gameState.turn]?.name || 'seu oponente'}.`);
+       }
+       return;
+     }
      // Local hotseat: a human may only act on their OWN hand during their turn.
      if (isLocal && ownerPid !== currentPid) { setPreviewCard(null); return; }
      // Teste auto: machine plays B, so ignore manual taps on B cards.
@@ -1749,17 +2579,14 @@ const applyEventFxToPerf = (myPerf, oppPerf, cardId, pid, meData, oppData) => {
      try {
        const isMyPrep = isLocal
          ? isPrep(phase)
-         : (myPid === 'a'
-            ? (phase === 'Prep1A' || phase === 'Prep2A')
-            : (phase === 'Prep1B' || phase === 'Prep2B'));
+         : (isPrep(phase) && gameState?.turn === myPid);
        if (isMyPrep) {
          const stage = (isLocal ? currentPlayer : me)?.stage || [null, null];
       if (card._type === 'Hero') {
         const filled = stage.map((s, i) => s !== null ? i : -1).filter(i => i >= 0);
         if (filled.length < 2) {
           const emptyIdx = stage.findIndex(s => s === null);
-          svc().playHero(matchId, emptyIdx, card.id);
-          dispatchLocal('PLAY_HERO', { slotIdx: emptyIdx, cardId: card.id });
+          act('playHero', { stageIdx: emptyIdx, cardId: card.id });
           setPreviewCard(null);
         } else {
           setReplaceTarget({ 
@@ -1798,8 +2625,7 @@ const applyEventFxToPerf = (myPerf, oppPerf, cardId, pid, meData, oppData) => {
             });
             setPreviewCard(null);
           } else {
-            svc().attachAudience(matchId, hIdx, card.id);
-            dispatchLocal('ATTACH_AUDIENCE', { heroIdx: hIdx, cardId: card.id });
+            act('attachAudience', { heroIdx: hIdx, cardId: card.id });
             triggerAudFly(card.id, isLocal ? currentPid : myPid, hIdx);
             setPreviewCard(null);
           }
@@ -1821,15 +2647,14 @@ const applyEventFxToPerf = (myPerf, oppPerf, cardId, pid, meData, oppData) => {
           setPreviewCard(null);
         }
       }
-      } else if (phase === 'Sabotage' && card._type === 'Event') {
-        svc().selectSabotage(matchId, card.id);
-        dispatchLocal('SELECT_SABOTAGE', { cardId: card.id, pid: isLocal ? currentPid : myPid });
+      } else if (phase === 'Sabotage' && card._type === 'Sabotage') {
+        act('selectSabotage', { cardId: card.id, pid: isLocal ? currentPid : myPid });
         // Local is hotseat: do NOT auto-resolve B's sabotage — the second human picks it.
         if (!isLocal && !isMultiplayer && !gameState.p?.b?.sab) {
           const oppHand = gameState.p?.b?.hand || [];
-          const eventCards = oppHand.filter(id => { const c = resolveCard(id); return c?._type === 'Event'; });
-          if (eventCards.length > 0) {
-            const chosen = eventCards[Math.floor(Math.random() * eventCards.length)];
+          const sabotageCards = oppHand.filter(id => { const c = resolveCard(id); return c?._type === 'Sabotage'; });
+          if (sabotageCards.length > 0) {
+            const chosen = sabotageCards[Math.floor(Math.random() * sabotageCards.length)];
             dispatchAI('AI_SELECT_SABOTAGE', { cardId: chosen });
           }
         }
@@ -1842,12 +2667,11 @@ const applyEventFxToPerf = (myPerf, oppPerf, cardId, pid, meData, oppData) => {
     if (isPickPhase && isMyTurn) {
       // Teste auto: machine plays B, so ignore manual slot picks on B's pick.
       if (testeMode && aiAuto && currentPid === 'b') return;
-      svc().pickPerformer(matchId, slotIdx);
-      dispatchLocal('PICK_PERFORMER', { slotIdx });
+      act('pickPerformer', { heroIdx: slotIdx });
     }
   };
 
-  const canDragEvent = (ownerPid) => {
+  const canDragSabotage = (ownerPid) => {
     const isPrepPhase = isPrep(phase);
     if (!isPrepPhase) return false;
     if (isLocal) {
@@ -1855,35 +2679,85 @@ const applyEventFxToPerf = (myPerf, oppPerf, cardId, pid, meData, oppData) => {
       if (testeMode && aiAuto && ownerPid === 'b') return false;
       return true;
     }
-    // Online: only the owner of the hand can drag their own events
+    // Online: only the owner of the hand can drag their own sabotages
     return ownerPid === myPid;
   };
 
-  const handleDragStart = (card, x, y) => {
+  // Mede os botões-alvo para saber quando a carta está por cima deles.
+  const measureDropTargets = () => {
+    const rects = {};
+    const bast = bastidoresDropRef.current;
+    const sab = sabotagensDropRef.current;
+    if (bast && bast.measureInWindow) bast.measureInWindow((x, y, w, h) => { dropRectsRef.current = { ...dropRectsRef.current, bastidores: { x, y, w, h } }; });
+    if (sab && sab.measureInWindow) sab.measureInWindow((x, y, w, h) => { dropRectsRef.current = { ...dropRectsRef.current, sabotagens: { x, y, w, h } }; });
+    return rects;
+  };
+
+  const insideRect = (r, x, y) => !!r && x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+
+  const handleDragStart = (card, x, y, pid = null) => {
+    dragPidRef.current = pid;
+    lastHotRef.current = null;
     setDragCard(card);
     setDragXY({ x: x - 60, y: y - 84 });
+    dropRectsRef.current = {};
+    measureDropTargets();
   };
 
   const handleDragMove = (x, y) => {
+    lastDragPosRef.current = { x, y };
     setDragXY({ x: x - 60, y: y - 84 });
+    const rects = dropRectsRef.current;
+    const owner = dragPidRef.current;
+    // Só destaca se o envio realmente vai valer (prep do dono da carta).
+    const canSendNow = isPrep(phase) && (owner == null || (isLocal ? owner === currentPid : owner === myPid));
+    const hot = canSendNow && insideRect(rects.bastidores, x, y) ? 'bastidores'
+      : canSendNow && insideRect(rects.sabotagens, x, y) ? 'sabotagens'
+        : null;
+    lastHotRef.current = hot;
+    setDropHot(hot);
+  };
+
+  const bastidoresRefOrNull = () => bastidoresDropRef.current;
+  const sabotagensRefOrNull = () => sabotagensDropRef.current;
+
+  const sendToBastidores = (cardId) => {
+    const pid = isLocal ? currentPid : myPid;
+    // Qualquer partida offline (Local, Teste, Tutorial, Computador/AI) roda local.
+    if (!isMultiplayer) {
+      dispatchLocal('SEND_TO_BASTIDORES', { cardId, pid });
+    } else {
+      // Online: o servidor valida e aplica.
+      sendServerAction('sendToBastidores', { cardId });
+    }
   };
 
   const handleDragDrop = (card, x, y) => {
     setDragCard(null);
-    const target = eventosDropRef.current;
-    if (target && target.measureInWindow) {
-      target.measureInWindow((tx, ty, tw, th) => {
-        if (x >= tx && x <= tx + tw && y >= ty && y <= ty + th) {
-          const pid = isLocal ? currentPid : myPid;
-          if (isLocal || testeMode) {
-            dispatchLocal('SEND_TO_BASTIDORES', { cardId: card.id, pid });
-          } else {
-            // Online mode: call server endpoint
-            try { svc().sendToEventos(matchId, card.id); } catch (e) {}
-          }
-        }
+    setDropHot(null);
+    if (x === -9999 || y === -9999) return; // cancelado
+    // Alguns navegadores entregam o release sem coordenadas: usa a última posição.
+    if (!x || !y) { x = lastDragPosRef.current.x; y = lastDragPosRef.current.y; }
+    const MARGEM = 14; // tolerância do alvo
+    const send = () => sendToBastidores(card.id);
+    const hitIn = (node, cb) => {
+      if (!node || !node.measureInWindow) { cb(false, null); return; }
+      node.measureInWindow((tx, ty, tw, th) => {
+        const r = { tx: Math.round(tx), ty: Math.round(ty), tw: Math.round(tw), th: Math.round(th) };
+        cb(x >= tx - MARGEM && x <= tx + tw + MARGEM && y >= ty - MARGEM && y <= ty + th + MARGEM, r);
       });
-    }
+    };
+    // Soltar em Bastidores envia a carta; Soltar em Sabotagens também (compatibilidade).
+    hitIn(bastidoresRefOrNull(), (insideBast) => {
+      if (insideBast) { send(); lastHotRef.current = null; return; }
+      hitIn(sabotagensRefOrNull(), (insideSab) => {
+        if (insideSab) { send(); }
+        // Fallback para aparelhos onde a origem das coordenadas difere:
+        // se o botão estava aceso no último movimento, considera acerto.
+        else if (lastHotRef.current) { send(); }
+        lastHotRef.current = null;
+      });
+    });
   };
 
   const triggerAudFly = (cardId, pid, heroIdx) => {
@@ -1909,20 +2783,20 @@ const applyEventFxToPerf = (myPerf, oppPerf, cardId, pid, meData, oppData) => {
     const pc = gameState?.pendingChoice;
     if (!pc) return null;
     return (
-      <Modal visible transparent animationType="fade" onRequestClose={() => svc().skipModal(matchId)}>
+      <Modal visible transparent animationType="fade" onRequestClose={() => serverOnly('skipModal', {})}>
         <View style={s.modalBg}>
           <View style={s.modalBox}>
             <Text style={s.modalTitle}>{pc.title || 'Escolha'}</Text>
             {pc.body ? <Text style={s.modalBody}>{pc.body}</Text> : null}
             <ScrollView style={s.modalScroll}>
               {(pc.options || []).map((opt, i) => (
-                <TouchableOpacity key={i} style={s.choiceItem} onPress={() => svc().handleModalChoice(matchId, i)}>
+                <TouchableOpacity key={i} style={s.choiceItem} onPress={() => serverOnly('modalChoice', { choiceIdx: i })}>
                   <Text style={s.choiceText}>{opt.name || `Opção ${i + 1}`}</Text>
                   {opt.f != null && <Text style={s.choiceMods}>F:{opt.f} C:{opt.c} I:{opt.i} T:{opt.t}</Text>}
                 </TouchableOpacity>
               ))}
             </ScrollView>
-            <TouchableOpacity style={s.skipBtn} onPress={() => svc().skipModal(matchId)}>
+            <TouchableOpacity style={s.skipBtn} onPress={() => serverOnly('skipModal', {})}>
               <Text style={s.skipBtnText}>Pular</Text>
             </TouchableOpacity>
           </View>
@@ -1941,224 +2815,96 @@ const applyEventFxToPerf = (myPerf, oppPerf, cardId, pid, meData, oppData) => {
     const d4 = c.d4Value || 0;
     const sabA = c.a?.sab ? resolveCard(c.a.sab) : null;
     const sabB = c.b?.sab ? resolveCard(c.b.sab) : null;
-    return (
-      <Modal visible transparent animationType="fade" onRequestClose={() => {}}>
-        <View style={s.confBg}>
-          <View style={s.confBox}>
-            <View style={s.confTitleRow}>
-              <Image source={require('../../assets/game/icon_embate.png')} style={{ width: 28, height: 28 }} />
-              <Text style={s.confTitle}>CONFRONTO</Text>
-            </View>
-            <View style={s.confCards}>
-              <View style={s.confCol}>
-              <View style={s.confCard}>
-                <Text style={s.confCardName}>{c.a?.name || '?'}</Text>
-{(cardMap[c.a?.id]?.image || CARD_IMAGES.herois?.[c.a?.id]) ? (
-                    <Image source={cardMap[c.a.id]?.image || CARD_IMAGES.herois[c.a.id]} style={s.confCardImg} resizeMode="contain" />
-                  ) : (
-                  <View style={s.confCardImgPlaceholder}>
-                    <Text style={s.confCardCls}>{c.a?.clss || ''}</Text>
-                  </View>
-                )}
-                <View style={s.confStats}>
-                  {ATTRS.map(attr => {
-                    const total = confAttrTotal(c.a, attr);
-                    const totalB = confAttrTotal(c.b, attr);
-                    const fx = getFx(c.a, attr);
-                    const isChosen = diceFinished && d4 > 0 && attr === ATTRS[d4 - 1];
-                    const valColor = isChosen ? (c.tie ? '#4ade80' : total > totalB ? '#4ade80' : total < totalB ? '#ef4444' : '#fff') : '#fff';
-                    return (
-                      <View key={attr} style={s.confStat}>
-                        <Image source={ATTR_IMAGES[attr]} style={{ width: 14, height: 14, resizeMode: 'contain', marginBottom: 2 }} />
-                        <Text style={[s.confStatVal, { color: valColor }]}>{total}</Text>
-                        {fx !== 0 && (
-                          <Text style={[s.confStatFx, { color: fx > 0 ? '#4ade80' : '#ff4444' }]}>{fx > 0 ? '+' : ''}{fx}</Text>
-                        )}
-                      </View>
-                    );
-                  })}
-                </View>
-                 {c.a?.aud?.length > 0 && (
-                  <View style={{ marginTop: 4, alignItems: 'center', width: '100%' }}>
-                    {c.a.aud.map((a, i) => (
-                      <Text key={i} style={{ color: a._deactivated ? '#666' : '#60a5fa', fontSize: isTablet ? 13 : 10, textAlign: 'center', fontStyle: 'italic', textDecorationLine: a._deactivated ? 'line-through' : 'none' }} numberOfLines={1}>
-                        {a._deactivated ? '✖ ' : '🎟️ '}{a.name}
-                      </Text>
-                    ))}
-                  </View>
-                )}
-              </View>
-              <View style={s.confSabBox}>
-                {sabA && (
-                  <View style={{ alignItems: 'center', width: '100%' }}>
-                    <Text style={{ color: '#f87171', fontSize: isTablet ? 13 : 10, fontWeight: 'bold', marginBottom: 2 }}>🎭 Sabotagem:</Text>
-                    <View style={{ transform: [{ scale: isTablet ? 1 : 0.8 }] }}>
-                      <Card
-                        title={sabA.name}
-                        type="Event"
-                        description={sabA.description || sabA.fx}
-                        compact
-                        tiny
-                        image={sabA.image}
-                        attributes={attrsOf(c.a.sab)}
-                      />
-                    </View>
-                    <Text style={s.confEventName} numberOfLines={1}>{sabA.name}</Text>
-                    <Text style={s.confEventFx} numberOfLines={2}>{sabA.description || sabA.fx || sabA.fxDesc || 'Sem efeito'}</Text>
-                  </View>
-                )}
-              </View>
-              </View>
-              <View style={{ alignItems: 'center', justifyContent: 'center' }}>
-                <Text style={s.confVs}>VS</Text>
-                <SpinningDice active={diceResolving}>
-                  <View style={[s.confDiceBox, diceResolving && s.confDiceBoxActive]}>
-                    <Text style={[s.confDiceNum, diceResolving && { color: '#f39c12' }]}>{diceResolving ? (diceSpinVal || '?') : (d4 || '?')}</Text>
-                  </View>
-                </SpinningDice>
-                {diceResolving ? (
-                  <Text style={s.confDiceRolling}>🎲 Rolando...</Text>
-                ) : d4 > 0 && diceFinished && (
-                  <Text style={[s.confDiceAttr, { color: (DICE_ATTRS[d4 - 1] || {}).color || '#fff', marginTop: 10, textAlign: 'center' }]}>
-                    Plateia escolhe:
-                    {'\n'}
-                    {(DICE_ATTRS[d4 - 1] || {}).label || '?'}
-                  </Text>
-                )}
-              </View>
-              <View style={s.confCol}>
-              <View style={s.confCard}>
-{(cardMap[c.b?.id]?.image || CARD_IMAGES.herois?.[c.b?.id]) ? (
-                    <Image source={cardMap[c.b.id]?.image || CARD_IMAGES.herois[c.b.id]} style={s.confCardImg} resizeMode="contain" />
-                  ) : (
-                  <View style={s.confCardImgPlaceholder}>
-                    <Text style={s.confCardCls}>{c.b?.clss || ''}</Text>
-                  </View>
-                )}
-                <View style={s.confStats}>
-                  {ATTRS.map(attr => {
-                    const totalA = confAttrTotal(c.a, attr);
-                    const totalB = confAttrTotal(c.b, attr);
-                    const fx = getFx(c.b, attr);
-                    const isChosen = diceFinished && d4 > 0 && attr === ATTRS[d4 - 1];
-                    const valColor = isChosen ? (c.tie ? '#4ade80' : totalB > totalA ? '#4ade80' : totalB < totalA ? '#ef4444' : '#fff') : '#fff';
-                    return (
-                      <View key={attr} style={s.confStat}>
-                        <Image source={ATTR_IMAGES[attr]} style={{ width: 14, height: 14, resizeMode: 'contain', marginBottom: 2 }} />
-                        <Text style={[s.confStatVal, { color: valColor }]}>{totalB}</Text>
-                        {fx !== 0 && (
-                          <Text style={[s.confStatFx, { color: fx > 0 ? '#4ade80' : '#ff4444' }]}>{fx > 0 ? '+' : ''}{fx}</Text>
-                        )}
-                      </View>
-                    );
-                  })}
-                </View>
-                {c.b?.aud?.length > 0 && (
-                  <View style={{ marginTop: 4, alignItems: 'center', width: '100%' }}>
-                    {c.b.aud.map((a, i) => (
-                      <Text key={i} style={{ color: a._deactivated ? '#666' : '#60a5fa', fontSize: isTablet ? 13 : 10, textAlign: 'center', fontStyle: 'italic', textDecorationLine: a._deactivated ? 'line-through' : 'none' }} numberOfLines={1}>
-                        {a._deactivated ? '✖ ' : '🎟️ '}{a.name}
-                      </Text>
-                    ))}
-                  </View>
-                )}
-              </View>
-              <View style={s.confSabBox}>
-                {sabB && (
-                  <View style={{ alignItems: 'center', width: '100%' }}>
-                    <Text style={{ color: '#f87171', fontSize: isTablet ? 13 : 10, fontWeight: 'bold', marginBottom: 2 }}>🎭 Sabotagem:</Text>
-                    <View style={{ transform: [{ scale: isTablet ? 1 : 0.8 }] }}>
-                      <Card
-                        title={sabB.name}
-                        type="Event"
-                        description={sabB.description || sabB.fx}
-                        compact
-                        tiny
-                        image={sabB.image}
-                        attributes={attrsOf(c.b.sab)}
-                      />
-                    </View>
-                    <Text style={s.confEventName} numberOfLines={1}>{sabB.name}</Text>
-                    <Text style={s.confEventFx} numberOfLines={2}>{sabB.description || sabB.fx || sabB.fxDesc || 'Sem efeito'}</Text>
-                  </View>
-                )}
-              </View>
-              </View>
-            </View>
-            {diceFinished && (c.tie ? (
-              <View style={{ alignItems: 'center', marginVertical: 10 }}>
-                <Text style={[s.confWinner, { color: '#4ade80' }]}>EMPATE</Text>
-                <Text style={{ color: '#f39c12', fontSize: 12, marginTop: 4 }}>Os dois recebem 1 token de vaia 🍅</Text>
-              </View>
-            ) : gameState.winner && (
-              <Text style={s.confWinner}>
-                {gameState.winner === myPid ? '🏆 Vitória!' : '😔 Derrota'}
-              </Text>
-            ))}
-            <View style={s.confBtns}>
-              {!c.diceResolved && !c._wasRerolled && (
-                <TouchableOpacity style={s.confBtn} onPress={() => { try { svc().rollDice(matchId); } catch(e) {} dispatchLocal('ROLL_DICE'); }}>
-                  <Text style={s.confBtnText}>🎲 Rolar Dado</Text>
-                </TouchableOpacity>
-              )}
-              {c.rerollPending && c.diceResolved && !c._wasRerolled && (
-                <>
-            <TouchableOpacity style={s.confBtn} onPress={handleRerollDice}>
-                    <Text style={s.confBtnText}>🔄 Rerrolar</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity style={[s.confBtn, s.confBtnSec]} onPress={handleAcceptReroll}>
-                    <Text style={s.confBtnText}>✅ Manter</Text>
-                  </TouchableOpacity>
-                </>
-               )}
-               {!c.diceResolved && c._wasRerolled && (
-                 <TouchableOpacity style={s.confBtn} onPress={handleAcceptReroll}>
-                   <Text style={s.confBtnText}>✅ Manter</Text>
-                 </TouchableOpacity>
-               )}
-{c.a?._swapAudRequested && (
-                  <TouchableOpacity style={[s.confBtn, { backgroundColor: '#2a1a3d', borderColor: '#a855f7' }]} onPress={() => {
-                    if (c.a?.aud?.length > 0 && c.b?.aud?.length > 0) {
-                      setSwapAudModal({ myAud: [...c.a.aud], oppAud: [...c.b.aud], _mySel: undefined, _oppSel: undefined });
-                    }
-                  }}>
-                    <Text style={s.confBtnText}>🔄 Trocar Público</Text>
-                  </TouchableOpacity>
-                )}
-                {c.a?._deactivateAudRequested && (
-                  <TouchableOpacity style={[s.confBtn, { backgroundColor: '#2a1a3d', borderColor: '#e74c3c' }]} onPress={() => {
-                    if (c.b?.aud?.length > 0) {
-                      setDeactivateAudModal({ oppAud: [...c.b.aud], target: 'b', _sel: undefined });
-                    }
-                  }}>
-                    <Text style={s.confBtnText}>🗑 Desativar Público</Text>
-                  </TouchableOpacity>
-                )}
-                {c.b?._swapAudRequested && (
-                  <TouchableOpacity style={[s.confBtn, { backgroundColor: '#2a1a3d', borderColor: '#a855f7' }]} onPress={() => {
-                    if (c.b?.aud?.length > 0 && c.a?.aud?.length > 0) {
-                      setSwapAudModal({ myAud: [...c.b.aud], oppAud: [...c.a.aud], _mySel: undefined, _oppSel: undefined });
-                    }
-                  }}>
-                    <Text style={s.confBtnText}>🔄 Trocar Público</Text>
-                  </TouchableOpacity>
-                )}
-                {c.b?._deactivateAudRequested && (
-                  <TouchableOpacity style={[s.confBtn, { backgroundColor: '#2a1a3d', borderColor: '#e74c3c' }]} onPress={() => {
-                    if (c.a?.aud?.length > 0) {
-                      setDeactivateAudModal({ oppAud: [...c.a.aud], target: 'a', _sel: undefined });
-                    }
-                  }}>
-                    <Text style={s.confBtnText}>🗑 Desativar Público</Text>
-                  </TouchableOpacity>
-                )}
-               {diceFinished && c.diceResolved && (
-                 <TouchableOpacity style={s.confBtn} onPress={handleCloseConfronto}>
-                   <Text style={s.confBtnText}>Continuar ▶</Text>
-                 </TouchableOpacity>
-              )}
-            </View>
-          </View>
+    const chosenAttr = diceFinished && d4 > 0 ? ATTRS[d4 - 1] : null;
+
+    const statsFor = (perf, opp) => ATTRS.map(k => ({
+      key: k,
+      total: confAttrTotal(perf, k),
+      oppTotal: confAttrTotal(opp, k),
+      fx: getFx(perf, k),
+    }));
+
+    const buildPanel = (perf, pid, sab) => ({
+      playerName: isLocal ? `ARTISTA (${pid.toUpperCase()})` : (pid === myPid ? 'VOCÊ' : 'OPONENTE'),
+      hero: {
+        name: perf?.name,
+        clss: perf?.clss,
+        image: cardMap[perf?.id]?.image || CARD_IMAGES.herois?.[perf?.id],
+      },
+      audiences: (perf?.aud || []).map((a, i) => ({
+        id: a.id || `aud-${pid}-${i}`,
+        name: a.name,
+        image: a.image || CARD_IMAGES.public?.[a.id],
+        mods: { f: a.f, c: a.c, i: a.i, t: a.t },
+        deactivated: !!a._deactivated,
+      })),
+      sabotage: sab ? {
+        name: sab.name,
+        image: sab.image,
+        description: sab.description || sab.fx,
+        mods: attrsOf(sab.id),
+      } : null,
+      deckInfo: null,
+    });
+
+    const resultActive = diceFinished && !!c.diceResolved && !c.rerollPending;
+    const totalA = chosenAttr ? confAttrTotal(c.a, chosenAttr) : 0;
+    const totalB = chosenAttr ? confAttrTotal(c.b, chosenAttr) : 0;
+    const resultTie = resultActive && (!!c.tie || totalA === totalB);
+    const resultWinner = resultActive && !resultTie ? (totalA > totalB ? 'a' : 'b') : null;
+    // O herói que cumpre o contrato sai de cena ao fechar o confronto.
+    const leavingA = ((c.a?._confrontos || 0) + 1) >= (c.a?.contrato ?? 2);
+    const leavingB = ((c.b?._confrontos || 0) + 1) >= (c.b?.contrato ?? 2);
+
+    const hotseat = mode === 'Local';
+    const doRoll = () => act('rollDice', {});
+
+    const arenaProps = {
+      panels: { a: buildPanel(c.a, 'a', sabA), b: buildPanel(c.b, 'b', sabB) },
+      statsA: statsFor(c.a, c.b),
+      statsB: statsFor(c.b, c.a),
+      diceValue: d4,
+      diceSpinValue: diceSpinVal,
+      diceRolling: diceResolving,
+      diceResolved: !!c.diceResolved,
+      diceFinished,
+      sabReady: true,
+      rerollPending: !!c.rerollPending,
+      wasRerolled: !!c._wasRerolled,
+      chosenAttr,
+      onReroll: handleRerollDice,
+      onKeep: handleAcceptReroll,
+      onContinue: handleCloseConfronto,
+      showSwapA: !!c.a?._swapAudRequested && c.a?.aud?.length > 0 && c.b?.aud?.length > 0,
+      showSwapB: !!c.b?._swapAudRequested && c.b?.aud?.length > 0 && c.a?.aud?.length > 0,
+      showDeactivateA: !!c.a?._deactivateAudRequested && c.b?.aud?.length > 0,
+      showDeactivateB: !!c.b?._deactivateAudRequested && c.a?.aud?.length > 0,
+      onSwapA: () => setSwapAudModal({ myAud: [...(c.a?.aud || [])], oppAud: [...(c.b?.aud || [])], _mySel: undefined, _oppSel: undefined }),
+      onSwapB: () => setSwapAudModal({ myAud: [...(c.b?.aud || [])], oppAud: [...(c.a?.aud || [])], _mySel: undefined, _oppSel: undefined }),
+      onDeactivateA: () => setDeactivateAudModal({ oppAud: [...(c.b?.aud || [])], target: 'b', _sel: undefined }),
+      onDeactivateB: () => setDeactivateAudModal({ oppAud: [...(c.a?.aud || [])], target: 'a', _sel: undefined }),
+      resultActive,
+      resultWinner,
+      resultTie: !!resultTie,
+      removedA: resultActive && (c.a?.aud?.length || 0) > 0,
+      removedB: resultActive && (c.b?.aud?.length || 0) > 0,
+      leavingA: !!leavingA,
+      leavingB: !!leavingB,
+      onResultDone: handleCloseConfronto,
+    };
+
+    // Hotseat: uma única arena em tamanho cheio, girada para quem precisa confirmar.
+    const arenaA = <CombatArena {...arenaProps} onRoll={doRoll} />;
+
+       return (
+      <Modal
+        visible
+        transparent
+        animationType="fade"
+        onRequestClose={() => {}}
+      >
+        <View style={{ width: SW, height: SH }}>
+          {arenaA}
         </View>
       </Modal>
     );
@@ -2171,6 +2917,7 @@ const applyEventFxToPerf = (myPerf, oppPerf, cardId, pid, meData, oppData) => {
     if (!slot) {
       return (
         <View key={idx} style={[s.slot, s.slotEmpty, { width: slotW, height: slotH }]}>
+          {tutorialMode && tutStep === 3 && <BlinkBorder radius={10} />}
           <View style={s.holoLight} />
         </View>
       );
@@ -2251,6 +2998,7 @@ const applyEventFxToPerf = (myPerf, oppPerf, cardId, pid, meData, oppData) => {
     const boo = p && p.boo !== undefined ? p.boo : 0;
     return (
       <View style={tS.playerBox}>
+        {tutorialMode && tutStep === 0 && pid === bottomPid && <BlinkBorder radius={14} />}
         <View style={[tS.avatarRing, isSmallScreen && tS.avatarRingMob]}>
           <Image source={require('../../assets/game/vaud_icon2.png')} style={[tS.avatarImg, isSmallScreen && tS.avatarImgMob]} />
         </View>
@@ -2262,6 +3010,9 @@ const applyEventFxToPerf = (myPerf, oppPerf, cardId, pid, meData, oppData) => {
             <Image source={require('../../assets/game/token_vaia.png')} style={tS.tokenIcon} />
             <Text style={tS.tokenVal}>{boo}</Text>
           </View>
+          {pid === bottomPid && (
+            <Text style={tS.deckCount}>DECK: {p?.deck?.length ?? 0}</Text>
+          )}
         </View>
       </View>
     );
@@ -2275,35 +3026,61 @@ const applyEventFxToPerf = (myPerf, oppPerf, cardId, pid, meData, oppData) => {
     const cardScale = isSmallScreen ? scale : scale * fit;
     return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={tS.zoneHandContent}>
-      {[...cards].sort((a, b) => (a._type === 'Event' ? -1 : 1) - (b._type === 'Event' ? -1 : 1)).map((card, i) => (
-        <AnimatedHandCard key={`z-${pid}-${card.id}`} index={i} cardId={card.id}>
-          <DraggableEventCard
-            card={card}
-            enabled={card._type === 'Event' && canDragEvent(pid)}
-            onDragStart={handleDragStart}
-            onDragMove={handleDragMove}
-            onDrop={handleDragDrop}
-          >
-          <TouchableOpacity delayLongPress={450} onLongPress={() => { holdRef.current = true; setPreviewCard(card); }} onPress={() => { if (holdRef.current) { holdRef.current = false; setPreviewCard(card); return; } handleCardTap(card, pid); }}>
-            <Card
-              title={card.name}
-              type={card._type}
-              description={card.description || card.fx}
-              attributes={card._type === 'Hero' ? card : card._type === 'Public' ? { bonusF: card.bonusF, bonusC: card.bonusC, bonusI: card.bonusI, bonusT: card.bonusT } : attrsOf(card.id)}
-              heroClass={card.class}
-              compact
-              tiny={card._type === 'Event'}
-              scale={cardScale}
-              image={card.image || (card._type === 'Hero' ? CARD_IMAGES.herois?.[card.id] : card._type === 'Public' ? CARD_IMAGES.public?.[card.id] : CARD_IMAGES.events?.[card.id])}
-            />
-          </TouchableOpacity>
-          </DraggableEventCard>
-        </AnimatedHandCard>
-      ))}
+      {[...cards].sort((a, b) => (a._type === 'Sabotage' ? -1 : 1) - (b._type === 'Sabotage' ? -1 : 1)).map((card, i) => {
+        const isSab = card._type === 'Sabotage';
+        const cardEl = (
+          <Card
+            title={card.name}
+            type={card._type}
+            description={card.description || card.fx}
+            attributes={card._type === 'Hero' ? card : card._type === 'Public' ? { bonusF: card.bonusF, bonusC: card.bonusC, bonusI: card.bonusI, bonusT: card.bonusT } : attrsOf(card.id)}
+            heroClass={card.class}
+            compact
+            tiny={isSab}
+            scale={cardScale}
+            image={card.image || (card._type === 'Hero' ? CARD_IMAGES.herois?.[card.id] : card._type === 'Public' ? CARD_IMAGES.public?.[card.id] : CARD_IMAGES.sabotages?.[card.id])}
+          />
+        );
+        return (
+          <AnimatedHandCard key={`z-${pid}-${card.id}`} index={i} cardId={card.id}>
+            {isSab ? (
+              <DraggableSabotageCard
+                card={card}
+                enabled={canDragSabotage(pid)}
+                onDragStart={(c, x, y) => handleDragStart(c, x, y, pid)}
+                onDragMove={handleDragMove}
+                onDrop={handleDragDrop}
+                onTap={(c) => handleCardTap(c, pid)}
+                onLongPress={(c) => setPreviewCard(c)}
+              >
+                {cardEl}
+              </DraggableSabotageCard>
+            ) : (
+              <TouchableOpacity delayLongPress={450} onLongPress={() => { holdRef.current = true; setPreviewCard(card); }} onPress={() => { if (holdRef.current) { holdRef.current = false; setPreviewCard(card); return; } handleCardTap(card, pid); }}>
+                {cardEl}
+              </TouchableOpacity>
+            )}
+          </AnimatedHandCard>
+        );
+      })}
       {cards.length === 0 && <Text style={s.emptyHand}>─</Text>}
     </ScrollView>
     );
   };
+
+  // Faixa de sabotagens (rolagem lateral arrastando; toque abre, segurar dá zoom).
+  const renderSabotageStrip = (cards, pid) => (
+    <SabotageStrip
+      cards={cards}
+      pid={pid}
+      onTap={(c) => handleCardTap(c, pid)}
+      onLongPress={(c) => setPreviewCard(c)}
+      canDrag={canDragSabotage(pid)}
+      onDragStart={(c, x, y) => handleDragStart(c, x, y, pid)}
+      onDragMove={handleDragMove}
+      onDrop={handleDragDrop}
+    />
+  );
 
   const renderHiddenHand = (count) => (
     <View style={tS.hiddenHandRow}>
@@ -2325,6 +3102,8 @@ const applyEventFxToPerf = (myPerf, oppPerf, cardId, pid, meData, oppData) => {
             {renderTestePlayer(bottomP, bottomPid)}
           </View>
           <View style={tS.boardCol}>
+          {/* Sabotagens do B no campo dele (topo) */}
+          {(isLocal || showOppHand) && oppSabotages.length > 0 && renderSabotageStrip(oppSabotages, topPid)}
           {/* Opponent: compact hand + stage */}
           <View style={tS.mobOppZone}>
             {showOppHand && (
@@ -2333,43 +3112,40 @@ const applyEventFxToPerf = (myPerf, oppPerf, cardId, pid, meData, oppData) => {
               </View>
             )}
             <View style={tS.stageRow}>
-              {(topP?.stage || [null, null]).map((slot, i) => renderSlot(slot, i, false, 1.05, -1, topPid))}
+              {(topP?.stage || [null, null]).map((slot, i) => renderSlot(slot, i, false, MOBILE_STAGE_SCALE, -1, topPid))}
             </View>
           </View>
           {/* Center bar - ALWAYS visible */}
           <View style={tS.centerBar}>
-            <View style={tS.turnBar}>
+            {tutorialMode && tutStep === 0 && <BlinkBorder />}
+            <View style={[tS.turnBar, tS.turnBarMob, mode === 'Local' && isTurnB && s.flip180]}>
               <View style={[tS.turnCenter, tS.turnCenterCol]}>
-                <Text style={[tS.turnText, tS.turnTextSmall]}>{PHASE_LABELS_SMALL[phase] || phase}</Text>
+                <View style={tS.phaseRow}>
+                  <PhaseCoin phase={phase} />
+                  <Text style={[tS.turnText, tS.turnTextSmall]} numberOfLines={1}>{PHASE_LABELS_SMALL[phase] || phase}</Text>
+                </View>
                 <View style={[tS.turnDivider, tS.turnDividerCol]} />
                 <Text style={[tS.turnText, tS.turnTextSmall]}>TURNO {gameState?.currentCycle || 1}</Text>
                 {!isLocal && <Text style={{ color: '#f39c12', fontSize: 9, marginTop: 1 }}>Você: Jogador {myPid === 'a' ? 'A' : 'B'}</Text>}
               </View>
               <View style={tS.turnBtns}>
-                <TouchableOpacity style={s.bHudBtn} onPress={() => { svc().passPhase(matchId); dispatchLocal('PASS_PHASE'); }}>
+                <TouchableOpacity style={s.bHudBtn} onPress={() => act('pass', {})}>
                   <Image source={require('../../assets/game/icon_pass.png')} style={s.bHudIcon} />
                   <Text style={s.bHudLabel}>Passar</Text>
                 </TouchableOpacity>
-                <TouchableOpacity ref={eventosDropRef} style={s.bHudBtn}>
-                  <Text style={s.bHudLabel}>Eventos</Text>
-                  <Text style={s.bHudVal}>{gameState.eventDeckSize !== undefined ? gameState.eventDeckSize : (gameState.sharedEventDeck?.length || 0)}</Text>
+                <TouchableOpacity style={[s.bHudBtn, dropHot === 'sabotagens' && s.bHudBtnHot]}>
+                <View ref={sabotagensDropRef} collapsable={false} pointerEvents="none" style={s.dropProbe} />
+                  <Text style={s.bHudLabel}>Sabotagens</Text>
+                  <Text style={s.bHudVal}>{gameState.sabotageDeckSize !== undefined ? gameState.sabotageDeckSize : (gameState.sharedSabotageDeck?.length || 0)}</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={s.bHudBtn} onPress={() => setDiscardModal(true)}>
+                <TouchableOpacity style={[s.bHudBtn, dropHot === 'bastidores' && s.bHudBtnHot]} onPress={() => setDiscardModal(true)}>
+                <View ref={bastidoresDropRef} collapsable={false} pointerEvents="none" style={s.dropProbe} />
                   <Image source={require('../../assets/game/icon_bastidores.png')} style={s.bHudIcon} />
                   <Text style={s.bHudLabel}>Bastidores</Text>
                 </TouchableOpacity>
               </View>
             </View>
             <View style={s.actions}>
-              {isSabotagePick && (
-                <TouchableOpacity style={s.actBtn} onPress={() => { svc().passSabotage(matchId); dispatchLocal('SELECT_SABOTAGE', { cardId: null, pid: isLocal ? currentPid : myPid }); }}><Text style={s.actBtnText}>⏭ Pular</Text></TouchableOpacity>
-              )}
-              {isPickPhase && isMyTurn && (
-                <>
-                  <Text style={s.hintText}>👆 Toque no herói em campo</Text>
-                  <TouchableOpacity style={s.actBtn} onPress={() => svc().pickNone(matchId)}><Text style={s.actBtnText}>Nenhum</Text></TouchableOpacity>
-                </>
-              )}
               {isPickPhase && !isMyTurn && (
                 <Text style={s.hintText}>⏳ Aguardando o oponente escolher...</Text>
               )}
@@ -2378,10 +3154,13 @@ const applyEventFxToPerf = (myPerf, oppPerf, cardId, pid, meData, oppData) => {
           {/* My zone: stage + hand */}
           <View style={tS.mobMyZone}>
             <View style={[tS.stageRow, { marginTop: -10 }]}>
-              {(bottomP?.stage || [null, null]).map((slot, i) => renderSlot(slot, i, true, 1.05, 1, bottomPid))}
+              {(bottomP?.stage || [null, null]).map((slot, i) => renderSlot(slot, i, true, MOBILE_STAGE_SCALE, 1, bottomPid))}
             </View>
+            {/* Sabotagens entre o herói e a mão */}
+            {mySabotages.length > 0 && renderSabotageStrip(mySabotages, bottomPid)}
+            {tutorialMode && tutStep === 5 && <TutDragDemo />}
             <View style={[tS.zoneHandBoxCompact, { marginTop: 16 }]}>
-               {renderTesteZoneHand(myHand, bottomPid, 0.85)}
+               {renderTesteZoneHand(myHeroesPublic, bottomPid, 0.85)}
             </View>
           </View>
           </View>
@@ -2392,8 +3171,16 @@ const applyEventFxToPerf = (myPerf, oppPerf, cardId, pid, meData, oppData) => {
     <View style={tS.boardRow}>
       {/* Left vertical rail: B top, A bottom */}
       <View style={tS.leftRail}>
-        {renderTestePlayer(topP, topPid)}
-        {renderTestePlayer(bottomP, bottomPid)}
+        {/* Grupo do B no topo do rail */}
+        <View style={tS.railGroup}>
+          {(isLocal || showOppHand) && oppSabotages.length > 0 && renderSabotageStrip(oppSabotages, topPid)}
+          {renderTestePlayer(topP, topPid)}
+        </View>
+        {/* Grupo do A no fundo do rail */}
+        <View style={tS.railGroup}>
+          {mySabotages.length > 0 && renderSabotageStrip(mySabotages, bottomPid)}
+          {renderTestePlayer(bottomP, bottomPid)}
+        </View>
       </View>
 
       {/* Game board in the middle */}
@@ -2403,38 +3190,41 @@ const applyEventFxToPerf = (myPerf, oppPerf, cardId, pid, meData, oppData) => {
           {showOppHand && (
             <>
               <View style={tS.zoneHandBoxCompact}>
-                {isMultiplayer ? renderHiddenHand(topP?.hand?.length || 0) : renderTesteZoneHand(oppHand, topPid, !isSmallScreen ? HAND_SCALE_DESKTOP : CARD_SCALE)}
+                {isMultiplayer ? renderHiddenHand(topP?.hand?.length || 0) : renderTesteZoneHand(oppHand.filter(c => c._type !== 'Sabotage'), topPid, !isSmallScreen ? HAND_SCALE_DESKTOP : CARD_SCALE)}
               </View>
             </>
           )}
           {/* B heroes on field */}
           <View style={tS.stageRow}>
-            {(topP?.stage || [null, null]).map((slot, i) => renderSlot(slot, i, isLocal ? currentPid === 'b' : false, STAGE_SCALE * 1.1, -1, topPid))}
+            {(topP?.stage || [null, null]).map((slot, i) => renderSlot(slot, i, isLocal ? currentPid === 'b' : false, STAGE_SCALE * 1.1 * STAGE_CARD_BOOST, -1, topPid))}
           </View>
         </View>
 
         {/* Center: Turn / Phase bar + actions */}
         <View style={tS.centerBar}>
-          <View style={tS.turnBar}>
+          {tutorialMode && tutStep === 0 && <BlinkBorder />}
+          <View style={[tS.turnBar, mode === 'Local' && isTurnB && s.flip180]}>
            <View style={[tS.turnCenter, isSmallScreen && tS.turnCenterCol]}>
+             <View style={tS.phaseRow}>
+               <PhaseCoin phase={phase} />
                <Text style={[tS.turnText, isSmallScreen && tS.turnTextSmall]}>{isSmallScreen ? (PHASE_LABELS_SMALL[phase] || phase) : (PHASE_LABELS[phase] || phase)}</Text>
+             </View>
                <View style={[tS.turnDivider, isSmallScreen && tS.turnDividerCol]} />
                <Text style={[tS.turnText, isSmallScreen && tS.turnTextSmall]}>TURNO {gameState?.currentCycle || 1}</Text>
                {!isLocal && <Text style={{ color: '#f39c12', fontSize: 10, marginTop: 2 }}>Você: Jogador {myPid === 'a' ? 'A' : 'B'}</Text>}
              </View>
-            {isPickPhase && isMyTurn && (
-              <Text style={tS.pickHint}>👆 Toque no herói em campo</Text>
-            )}
             <View style={tS.turnBtns}>
-              <TouchableOpacity style={s.bHudBtn} onPress={() => { svc().passPhase(matchId); dispatchLocal('PASS_PHASE'); }}>
+              <TouchableOpacity style={s.bHudBtn} onPress={() => act('pass', {})}>
                 <Image source={require('../../assets/game/icon_pass.png')} style={s.bHudIcon} />
                 <Text style={s.bHudLabel}>Passar</Text>
               </TouchableOpacity>
-              <TouchableOpacity ref={eventosDropRef} style={s.bHudBtn}>
-                <Text style={s.bHudLabel}>Eventos</Text>
-                <Text style={s.bHudVal}>{gameState.eventDeckSize !== undefined ? gameState.eventDeckSize : (gameState.sharedEventDeck?.length || 0)}</Text>
+              <TouchableOpacity style={[s.bHudBtn, dropHot === 'sabotagens' && s.bHudBtnHot]}>
+                <View ref={sabotagensDropRef} collapsable={false} pointerEvents="none" style={s.dropProbe} />
+                <Text style={s.bHudLabel}>Sabotagens</Text>
+                <Text style={s.bHudVal}>{gameState.sabotageDeckSize !== undefined ? gameState.sabotageDeckSize : (gameState.sharedSabotageDeck?.length || 0)}</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={s.bHudBtn} onPress={() => setDiscardModal(true)}>
+              <TouchableOpacity style={[s.bHudBtn, dropHot === 'bastidores' && s.bHudBtnHot]} onPress={() => setDiscardModal(true)}>
+                <View ref={bastidoresDropRef} collapsable={false} pointerEvents="none" style={s.dropProbe} />
                 <Image source={require('../../assets/game/icon_bastidores.png')} style={s.bHudIcon} />
                 <Text style={s.bHudLabel}>Bastidores</Text>
               </TouchableOpacity>
@@ -2447,15 +3237,6 @@ const applyEventFxToPerf = (myPerf, oppPerf, cardId, pid, meData, oppData) => {
           </View>
           {/* Action buttons: sabotage skip & pick-none */}
           <View style={s.actions}>
-          {isSabotagePick && (
-            <TouchableOpacity style={s.actBtn} onPress={() => { svc().passSabotage(matchId); dispatchLocal('SELECT_SABOTAGE', { cardId: null, pid: isLocal ? currentPid : myPid }); }}><Text style={s.actBtnText}>⏭ Pular</Text></TouchableOpacity>
-          )}
-          {isPickPhase && isMyTurn && (
-            <>
-              <Text style={s.hintText}>👆 Toque no herói em campo</Text>
-              <TouchableOpacity style={s.actBtn} onPress={() => svc().pickNone(matchId)}><Text style={s.actBtnText}>Nenhum</Text></TouchableOpacity>
-            </>
-          )}
           {isPickPhase && !isMyTurn && (
             <Text style={s.hintText}>⏳ Aguardando o oponente escolher...</Text>
           )}
@@ -2471,12 +3252,14 @@ const applyEventFxToPerf = (myPerf, oppPerf, cardId, pid, meData, oppData) => {
         <View style={tS.lowerZone}>
           {/* A heroes on field */}
           <View style={tS.stageRow}>
-            {(bottomP?.stage || [null, null]).map((slot, i) => renderSlot(slot, i, isLocal ? currentPid === 'a' : true, STAGE_SCALE * 1.1, 1, bottomPid))}
+            {(bottomP?.stage || [null, null]).map((slot, i) => renderSlot(slot, i, isLocal ? currentPid === 'a' : true, STAGE_SCALE * 1.1 * STAGE_CARD_BOOST, 1, bottomPid))}
           </View>
+
+          {tutorialMode && tutStep === 5 && <TutDragDemo />}
 
           {/* A hand (bottom) */}
           <View style={tS.zoneHandBoxCompact}>
-            {renderTesteZoneHand(myHand, bottomPid, !isSmallScreen ? USER_HAND_SCALE_DESKTOP : CARD_SCALE)}
+            {renderTesteZoneHand(myHeroesPublic, bottomPid, !isSmallScreen ? USER_HAND_SCALE_DESKTOP : CARD_SCALE)}
           </View>
         </View>
       </View>
@@ -2487,27 +3270,42 @@ const applyEventFxToPerf = (myPerf, oppPerf, cardId, pid, meData, oppData) => {
   const renderRegularBoard = () => {
     const handGap = SW * 0.03;
     const handAvail = Math.max(140, SW - 64);
-    const estA = myEvents.length * CARD_W + myHeroesPublic.length * STAGE_W + Math.max(0, myEvents.length + myHeroesPublic.length - 1) * handGap;
+    const estA = mySabotages.length * CARD_W + myHeroesPublic.length * STAGE_W + Math.max(0, mySabotages.length + myHeroesPublic.length - 1) * handGap;
     const handScaleA = Math.min(1, Math.max(0.42, handAvail / Math.max(1, estA)));
-    const estB = oppEvents.length * CARD_W + oppHeroesPublic.length * STAGE_W + Math.max(0, oppEvents.length + oppHeroesPublic.length - 1) * handGap;
+    const estB = oppSabotages.length * CARD_W + oppHeroesPublic.length * STAGE_W + Math.max(0, oppSabotages.length + oppHeroesPublic.length - 1) * handGap;
     const handScaleB = Math.min(1, Math.max(0.42, handAvail / Math.max(1, estB)));
     return (
       <>
       {/* Opponent zone (B) — espelhado no modo (estilo xadrez) */}
       <View style={[s.zoneB, isLocal ? { transform: [{ rotate: '180deg' }], flex: 2 } : (isMultiplayer ? {} : (!showOppHand && s.zoneBHidden))]}>
-        <View style={s.phead}>
-          <Text style={s.pheadName}>{topTurnLabel ? 'TURNO DE ' : ''}{topP?.name || 'Inimigo'} ({topPid})</Text>
+        <View style={s.playerHeadRow}>
+        <View style={[s.phead, isSmallScreen && s.pheadMob]}>
+          <Text style={[s.pheadName, isSmallScreen && s.pheadNameMob]} numberOfLines={isSmallScreen ? 2 : 1}>{topTurnLabel ? 'TURNO DE ' : ''}{topP?.name || 'Inimigo'} ({topPid})</Text>
           <View style={s.tokenRow}>
-            <Image source={require('../../assets/game/token_aplauso.png')} style={s.tokenIcon} />
-            <Text style={s.tokenVal}>{topP?.app || 0}</Text>
-            <Image source={require('../../assets/game/token_vaia.png')} style={s.tokenIcon} />
-            <Text style={s.tokenVal}>{topP?.boo || 0}</Text>
+            <Image source={require('../../assets/game/token_aplauso.png')} style={[s.tokenIcon, isSmallScreen && s.tokenIconMob]} />
+            <Text style={[s.tokenVal, isSmallScreen && s.tokenValMob]}>{topP?.app || 0}</Text>
+            <Image source={require('../../assets/game/token_vaia.png')} style={[s.tokenIcon, isSmallScreen && s.tokenIconMob]} />
+            <Text style={[s.tokenVal, isSmallScreen && s.tokenValMob]}>{topP?.boo || 0}</Text>
           </View>
           {!isMultiplayer && (
             <TouchableOpacity style={s.oppToggle} onPress={() => setShowOppHand(!showOppHand)}>
               <Text style={s.oppToggleText}>{showOppHand ? '▲' : '▼'} {topP?.hand?.length || 0}</Text>
             </TouchableOpacity>
           )}
+        </View>
+        {/* Sabotagens do B ao lado da info dele (mesmo padrão do A).
+            Só quando a mão dele deve estar visível (hotseat ou mão aberta). */}
+        {isSmallScreen && (isLocal || showOppHand) && oppSabotages.length > 0 && (
+          <View style={s.mobSabStrip}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.mobSabContent}>
+              {oppSabotages.map((card, i) => (
+                <TouchableOpacity key={`os-${card.id || i}`} delayLongPress={400} onLongPress={() => setPreviewCard(card)} onPress={() => handleCardTap(card, 'b')}>
+                  <Card title={card.name} type="Sabotage" description={card.description || card.fx} compact tiny scale={Math.max(0.45, handScaleB * 0.75)} image={card.image || CARD_IMAGES.sabotages?.[card.id]} attributes={attrsOf(card.id)} />
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </View>
+        )}
         </View>
         {isMultiplayer && topP?.hand?.length > 0 && (
           <View style={s.handArea}>
@@ -2517,9 +3315,9 @@ const applyEventFxToPerf = (myPerf, oppPerf, cardId, pid, meData, oppData) => {
         {(isLocal || showOppHand) && (
           <View style={s.handArea}>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.handContent} style={{ flex: 1 }}>
-              {oppEvents.map((card, i) => (
+              {!isSmallScreen && oppSabotages.map((card, i) => (
                 <TouchableOpacity key={`ev-${i}`} onPress={() => handleCardTap(card, 'b')}>
-                  <Card title={card.name} type="Event" description={card.description || card.fx} compact tiny scale={handScaleB} image={card.image || CARD_IMAGES.events?.[card.id]} attributes={attrsOf(card.id)} />
+                  <Card title={card.name} type="Sabotage" description={card.description || card.fx} compact tiny scale={handScaleB} image={card.image || CARD_IMAGES.sabotages?.[card.id]} attributes={attrsOf(card.id)} />
                 </TouchableOpacity>
               ))}
               {oppHeroesPublic.map((card, i) => (
@@ -2544,26 +3342,29 @@ const applyEventFxToPerf = (myPerf, oppPerf, cardId, pid, meData, oppData) => {
         {/* Opponent stage (espelhado no Local) */}
         <View style={[s.bStageArea, isLocal && { transform: [{ rotate: '180deg' }] }]}>
           <View style={s.stageRow}>
-            {(topP?.stage || [null, null]).map((s, i) => renderSlot(s, i, isLocal ? currentPid === 'b' : false, STAGE_SCALE, -1, 'b'))}
+            {(topP?.stage || [null, null]).map((s, i) => renderSlot(s, i, isLocal ? currentPid === 'b' : false, REG_STAGE_SCALE, -1, 'b'))}
           </View>
         </View>
         {/* VS + HUD */}
-        <View style={s.bMidArea}>
+        <View style={[s.bMidArea, mode === 'Local' && isTurnB && s.flip180]}>
           <View style={s.bArena}>
+            <PhaseCoin phase={phase} />
             <View style={s.bPhaseBox}>
               <Text style={s.bPhase}>{PHASE_LABELS[phase] || phase}</Text>
             </View>
           </View>
           <View style={s.bHud}>
-            <TouchableOpacity style={s.bHudBtn} onPress={() => { svc().passPhase(matchId); dispatchLocal('PASS_PHASE'); }}>
+            <TouchableOpacity style={s.bHudBtn} onPress={() => act('pass', {})}>
               <Image source={require('../../assets/game/icon_pass.png')} style={s.bHudIcon} />
               <Text style={s.bHudLabel}>Passar</Text>
             </TouchableOpacity>
-            <TouchableOpacity ref={eventosDropRef} style={s.bHudBtn}>
-              <Text style={s.bHudLabel}>Eventos</Text>
-              <Text style={s.bHudVal}>{gameState.eventDeckSize !== undefined ? gameState.eventDeckSize : (gameState.sharedEventDeck?.length || 0)}</Text>
+            <TouchableOpacity style={[s.bHudBtn, dropHot === 'sabotagens' && s.bHudBtnHot]}>
+                <View ref={sabotagensDropRef} collapsable={false} pointerEvents="none" style={s.dropProbe} />
+              <Text style={s.bHudLabel}>Sabotagens</Text>
+              <Text style={s.bHudVal}>{gameState.sabotageDeckSize !== undefined ? gameState.sabotageDeckSize : (gameState.sharedSabotageDeck?.length || 0)}</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={s.bHudBtn} onPress={() => setDiscardModal(true)}>
+            <TouchableOpacity style={[s.bHudBtn, dropHot === 'bastidores' && s.bHudBtnHot]} onPress={() => setDiscardModal(true)}>
+                <View ref={bastidoresDropRef} collapsable={false} pointerEvents="none" style={s.dropProbe} />
               <Image source={require('../../assets/game/icon_bastidores.png')} style={s.bHudIcon} />
               <Text style={s.bHudLabel}>{ (bottomP?.discard?.length || 0) + (topP?.discard?.length || 0) }</Text>
             </TouchableOpacity>
@@ -2572,22 +3373,13 @@ const applyEventFxToPerf = (myPerf, oppPerf, cardId, pid, meData, oppData) => {
         {/* Player stage */}
         <View style={s.bStageArea}>
           <View style={s.stageRow}>
-            {(bottomP?.stage || [null, null]).map((s, i) => renderSlot(s, i, isLocal ? currentPid === 'a' : true, STAGE_SCALE, 1, 'a'))}
+            {(bottomP?.stage || [null, null]).map((s, i) => renderSlot(s, i, isLocal ? currentPid === 'a' : true, REG_STAGE_SCALE, 1, 'a'))}
           </View>
         </View>
       </View>
 
       {/* Turn bar */}
       <View style={s.actions}>
-        {isSabotagePick && (
-          <TouchableOpacity style={s.actBtn} onPress={() => { svc().passSabotage(matchId); dispatchLocal('SELECT_SABOTAGE', { cardId: null, pid: isLocal ? currentPid : myPid }); }}><Text style={s.actBtnText}>⏭ Pular</Text></TouchableOpacity>
-        )}
-        {isPickPhase && isMyTurn && (
-          <>
-            <Text style={s.hintText}>👆 Toque no herói em campo</Text>
-            <TouchableOpacity style={s.actBtn} onPress={() => svc().pickNone(matchId)}><Text style={s.actBtnText}>Nenhum</Text></TouchableOpacity>
-          </>
-        )}
         {isPickPhase && !isMyTurn && (
           <Text style={s.hintText}>⏳ Aguardando o oponente escolher o herói...</Text>
         )}
@@ -2600,29 +3392,65 @@ const applyEventFxToPerf = (myPerf, oppPerf, cardId, pid, meData, oppData) => {
 
       {/* Player zone (A) */}
       <View style={s.zonePlayer}>
-        <View style={s.phead}>
-          <Text style={s.pheadName}>{bottomTurnLabel ? 'TURNO DE ' : ''}{bottomP?.name || 'Você'} ({bottomPid})</Text>
-          <View style={s.tokenRow}>
-            <Image source={require('../../assets/game/token_aplauso.png')} style={s.tokenIcon} />
-            <Text style={s.tokenVal}>{bottomP?.app || 0}</Text>
-            <Image source={require('../../assets/game/token_vaia.png')} style={s.tokenIcon} />
-            <Text style={s.tokenVal}>{bottomP?.boo || 0}</Text>
+        <View style={s.playerHeadRow}>
+          <View style={[s.phead, isSmallScreen && s.pheadMob]}>
+            <Text style={[s.pheadName, isSmallScreen && s.pheadNameMob]} numberOfLines={isSmallScreen ? 2 : 1}>{bottomTurnLabel ? 'TURNO DE ' : ''}{bottomP?.name || 'Você'} ({bottomPid})</Text>
+            <View style={s.tokenRow}>
+              <Image source={require('../../assets/game/token_aplauso.png')} style={[s.tokenIcon, isSmallScreen && s.tokenIconMob]} />
+              <Text style={[s.tokenVal, isSmallScreen && s.tokenValMob]}>{bottomP?.app || 0}</Text>
+              <Image source={require('../../assets/game/token_vaia.png')} style={[s.tokenIcon, isSmallScreen && s.tokenIconMob]} />
+              <Text style={[s.tokenVal, isSmallScreen && s.tokenValMob]}>{bottomP?.boo || 0}</Text>
+            </View>
+            <Text style={[s.deckCount, isSmallScreen && s.counterMob]}>DECK: {bottomP?.deck?.length ?? 0}</Text>
+            <Text style={[s.handCount, isSmallScreen && s.counterMob]}>📥 {myHand.length}</Text>
           </View>
-          <Text style={s.handCount}>📥 {myHand.length}</Text>
+          {/* Sabotagens ao lado da info do artista (entre o palco e a mão) */}
+          {isSmallScreen && mySabotages.length > 0 && (
+            <View style={s.mobSabStrip}>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.mobSabContent}>
+                {mySabotages.map((card, i) => (
+                   <TouchableOpacity
+                    key={`ms-${card.id || 'card'}-${i}`}
+                    delayLongPress={400}
+                    onLongPress={() => setPreviewCard(card)}
+                    onPress={() => handleCardTap(card, 'a')}
+                  >
+                    <Card title={card.name} type="Sabotage" description={card.description || card.fx} compact tiny scale={Math.max(0.45, handScaleA * 0.75)} image={card.image || CARD_IMAGES.sabotages?.[card.id]} attributes={attrsOf(card.id)} />
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+            </View>
+          )}
         </View>
-        {/* Mão: eventos à esquerda, heróis/público à direita */}
+        {/* Mão: sabotagens à esquerda, heróis/público à direita */}
         <View style={s.handArea}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.handContent} style={{ flex: 1 }}>
-              {myEvents.map((card, i) => (
+              {!isSmallScreen && mySabotages.map((card, i) => (
                 <AnimatedHandCard key={`ev-${card.id || i}`} index={i} cardId={card.id}>
-                  <TouchableOpacity onPress={() => handleCardTap(card, 'a')}>
-                  <Card title={card.name} type="Event" description={card.description || card.fx} compact tiny scale={handScaleA} image={card.image || CARD_IMAGES.events?.[card.id]} attributes={attrsOf(card.id)} />
-                  </TouchableOpacity>
+                  <DraggableSabotageCard
+                    card={card}
+                    enabled={canDragSabotage(bottomPid)}
+                    onDragStart={(c, x, y) => handleDragStart(c, x, y, bottomPid)}
+                    onDragMove={handleDragMove}
+                    onDrop={handleDragDrop}
+                    onTap={(c) => handleCardTap(c, bottomPid)}
+                    onLongPress={(c) => setPreviewCard(c)}
+                  >
+                  <Card title={card.name} type="Sabotage" description={card.description || card.fx} compact tiny scale={handScaleA} image={card.image || CARD_IMAGES.sabotages?.[card.id]} attributes={attrsOf(card.id)} />
+                  </DraggableSabotageCard>
                 </AnimatedHandCard>
               ))}
               {myHeroesPublic.map((card, i) => (
-                <AnimatedHandCard key={`hp-${card.id || i}`} index={myEvents.length + i} cardId={card.id}>
-                  <TouchableOpacity onPress={() => handleCardTap(card, 'a')}>
+                <AnimatedHandCard key={`hp-${card.id || i}`} index={(!isSmallScreen ? mySabotages.length : 0) + i} cardId={card.id}>
+                  <DraggableSabotageCard
+                    card={card}
+                    enabled={canDragSabotage(bottomPid)}
+                    onDragStart={(c, x, y) => handleDragStart(c, x, y, bottomPid)}
+                    onDragMove={handleDragMove}
+                    onDrop={handleDragDrop}
+                    onTap={(c) => handleCardTap(c, bottomPid)}
+                    onLongPress={(c) => setPreviewCard(c)}
+                  >
                     <Card
                       title={card.name} type={card._type}
                       description={card.description || card.fx}
@@ -2630,7 +3458,7 @@ const applyEventFxToPerf = (myPerf, oppPerf, cardId, pid, meData, oppData) => {
                       heroClass={card.class} compact scale={handScaleA}
                       image={card.image || (card._type === 'Hero' ? CARD_IMAGES.herois?.[card.id] : CARD_IMAGES.public?.[card.id])}
                     />
-                  </TouchableOpacity>
+                  </DraggableSabotageCard>
                 </AnimatedHandCard>
               ))}
             {myHand.length === 0 && <Text style={s.emptyHand}>─</Text>}
@@ -2652,7 +3480,7 @@ const applyEventFxToPerf = (myPerf, oppPerf, cardId, pid, meData, oppData) => {
   }
 
   return (
-    <View style={s.container}>
+    <View style={[s.container, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
       <Image source={require('../../assets/game/bg2.png')} style={s.bgImage} />
       <View style={s.bgOverlay} />
 
@@ -2677,7 +3505,7 @@ const applyEventFxToPerf = (myPerf, oppPerf, cardId, pid, meData, oppData) => {
             compact
             tiny
             scale={0.7}
-            image={dragCard.image || CARD_IMAGES.events?.[dragCard.id]}
+            image={dragCard.image || CARD_IMAGES.sabotages?.[dragCard.id]}
           />
         </View>
       )}
@@ -2697,7 +3525,7 @@ const applyEventFxToPerf = (myPerf, oppPerf, cardId, pid, meData, oppData) => {
       {previewCard && (
         <Modal visible transparent animationType="fade" onRequestClose={() => setPreviewCard(null)}>
           <TouchableOpacity style={s.modalBg} activeOpacity={1} onPress={() => setPreviewCard(null)}>
-            <View style={s.previewBox}>
+            <View style={[s.previewBox, mode === 'Local' && isTurnB && s.flip180]}>
               <View style={s.previewHeader}>
                 <Text style={s.previewTitle}>{previewCard.name}</Text>
                 <Text style={s.previewType}>
@@ -2746,7 +3574,7 @@ const applyEventFxToPerf = (myPerf, oppPerf, cardId, pid, meData, oppData) => {
                   })}
                 </View>
               )}
-              {previewCard._type === 'Event' && (() => {
+              {previewCard._type === 'Sabotage' && (() => {
                 const stats = getStatDelta(previewCard.id);
                 const hasStats = stats && (stats.f !== 0 || stats.c !== 0 || stats.i !== 0 || stats.t !== 0);
                 return hasStats ? (
@@ -2763,7 +3591,7 @@ const applyEventFxToPerf = (myPerf, oppPerf, cardId, pid, meData, oppData) => {
                   </View>
                 ) : null;
               })()}
-              {previewCard._type === 'Event' && previewCard.description && (
+              {previewCard._type === 'Sabotage' && previewCard.description && (
                 <Text style={s.previewDesc}>{previewCard.description}</Text>
               )}
               {previewCard.fx && <Text style={s.previewFx}>fx: {previewCard.fx}</Text>}
@@ -2874,8 +3702,7 @@ const applyEventFxToPerf = (myPerf, oppPerf, cardId, pid, meData, oppData) => {
                         attachedAuds: h.auds
                       });
                     } else {
-                      svc().attachAudience(matchId, h.idx, audTarget.cardId);
-                      dispatchLocal('ATTACH_AUDIENCE', { heroIdx: h.idx, cardId: audTarget.cardId });
+                      act('attachAudience', { heroIdx: h.idx, cardId: audTarget.cardId });
                       triggerAudFly(audTarget.cardId, isLocal ? currentPid : myPid, h.idx);
                       setAudTarget(null);
                     }
@@ -2908,8 +3735,7 @@ const applyEventFxToPerf = (myPerf, oppPerf, cardId, pid, meData, oppData) => {
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 10, marginVertical: 10 }}>
                 {replaceTarget.heroes.map(h => (
                   <TouchableOpacity key={h.idx} onPress={() => {
-                    svc().playHero(matchId, h.idx, replaceTarget.cardId);
-                    dispatchLocal('PLAY_HERO', { slotIdx: h.idx, cardId: replaceTarget.cardId });
+                    act('playHero', { stageIdx: h.idx, cardId: replaceTarget.cardId });
                     setReplaceTarget(null);
                   }}>
                     <Card
@@ -2940,8 +3766,7 @@ const applyEventFxToPerf = (myPerf, oppPerf, cardId, pid, meData, oppData) => {
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 10, marginVertical: 10 }}>
                 {audReplaceTarget.attachedAuds.map((aud, aIdx) => (
                   <TouchableOpacity key={aIdx} onPress={() => {
-                    svc().attachAudience(matchId, audReplaceTarget.heroIdx, audReplaceTarget.cardId, aIdx);
-                    dispatchLocal('ATTACH_AUDIENCE', { heroIdx: audReplaceTarget.heroIdx, cardId: audReplaceTarget.cardId, replaceAudIdx: aIdx });
+                    act('attachAudience', { heroIdx: audReplaceTarget.heroIdx, cardId: audReplaceTarget.cardId, replaceAudIdx: aIdx });
                     triggerAudFly(audReplaceTarget.cardId, isLocal ? currentPid : myPid, audReplaceTarget.heroIdx);
                     setAudReplaceTarget(null);
                   }}>
@@ -3108,20 +3933,7 @@ const applyEventFxToPerf = (myPerf, oppPerf, cardId, pid, meData, oppData) => {
         )}
 
         {/* Banner de Mudança de Turno/Fase (Modal nativo para ficar À FRENTE de outros modais) */}
-        {sabBanner && sabBanner.length > 0 && (
-         <Modal visible transparent animationType="fade" onRequestClose={() => setSabBanner(null)}>
-           <View style={s.phaseBannerOverlay}>
-             {sabBanner.map((b, i) => (
-               <AnimatedSabBanner key={i} index={i} side={b.side}>
-                 <View style={s.phaseBannerBox}>
-                   <Text style={s.phaseBannerText}>{b.text}</Text>
-                 </View>
-               </AnimatedSabBanner>
-             ))}
-           </View>
-         </Modal>
-        )}
-        {phaseBanner && !sabBanner && (
+        {phaseBanner && (
          <Modal visible transparent animationType="fade" onRequestClose={() => setPhaseBanner(null)}>
            <View style={s.phaseBannerOverlay}>
              {phaseBanner.map((msg, i) => (
@@ -3139,6 +3951,25 @@ const applyEventFxToPerf = (myPerf, oppPerf, cardId, pid, meData, oppData) => {
            <Text style={s.pickHeroText}>Selecione um herói para o confronto</Text>
          </View>
        )}
+      {/* Tutorial interativo: dica flutuante (seta + Continuar) sobre o jogo */}
+      {tutorialMode && (
+        <TutorialTip
+          key={tutStep}
+          step={TUTORIAL_STEPS[Math.min(tutStep, TUTORIAL_STEPS.length - 1)]}
+          index={Math.min(tutStep + 1, TUTORIAL_STEPS.length)}
+          total={TUTORIAL_STEPS.length}
+          onContinue={tutorialAdvance}
+          onExit={() => navigation.goBack()}
+        />
+      )}
+      {/* Diagnóstico de latência do servidor (visível em app instalado) */}
+      {isMultiplayer && lastTiming && (
+        <View pointerEvents="none" style={{ position: 'absolute', left: 6, bottom: 6, backgroundColor: 'rgba(0,0,0,0.55)', borderRadius: 6, paddingHorizontal: 6, paddingVertical: 3 }}>
+          <Text style={{ color: '#9ae6b4', fontSize: 8 }}>
+            ⚡ auth {lastTiming.auth} · load {lastTiming.load} · motor {lastTiming.engine} · save {lastTiming.persist} · total {lastTiming.total}ms
+          </Text>
+        </View>
+      )}
       <MuteButton />
     </View>
   );
@@ -3159,18 +3990,30 @@ const s = StyleSheet.create({
   // Battlefield
   battlefield: { zIndex: 1, paddingHorizontal: isTablet ? 12 : 8, paddingVertical: isTablet ? 8 : 6, flexDirection: 'column', flex: 5 },
   bStageArea: { alignItems: 'center', flex: 1, paddingVertical: 6 },
-  bMidArea: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', paddingVertical: isTablet ? 6 : 4, gap: isTablet ? 8 : 6 },
+  flip180: { transform: [{ rotate: '180deg' }] },
+  bMidArea: { flexDirection: 'row', alignItems: 'center', justifyContent: isSmallScreen ? 'center' : 'flex-end', paddingVertical: isTablet ? 6 : 4, gap: isTablet ? 8 : 6 },
   bArena: { flexDirection: 'row', alignItems: 'center' },
   bPhaseBox: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 4, backgroundColor: 'rgba(180,120,40,0.7)', borderWidth: 1, borderColor: '#f0c84a', overflow: 'hidden' },
-  bPhase: { fontSize: 13, fontWeight: 'bold', color: '#fff' },
-  bHud: { flexDirection: 'row', alignItems: 'center', gap: isTablet ? 8 : 6 },
+  bPhase: { fontSize: isSmallScreen ? 10 : 13, fontWeight: 'bold', color: '#fff' },
+  bHud: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: isTablet ? 8 : isSmallScreen ? 4 : 6 },
   bHudBtn: {
     backgroundColor: 'rgba(120,80,20,0.55)', borderWidth: 1, borderColor: '#b89028',
-    borderRadius: 4, paddingVertical: isTablet ? 8 : 6, paddingHorizontal: isTablet ? 14 : 10, alignItems: 'center', flexDirection: 'row', gap: isTablet ? 8 : 6,
+    borderRadius: 4, paddingVertical: isTablet ? 8 : isSmallScreen ? 3 : 6, paddingHorizontal: isTablet ? 14 : isSmallScreen ? 6 : 10, alignItems: 'center', flexDirection: 'row', gap: isTablet ? 8 : isSmallScreen ? 3 : 6,
   },
-  bHudIcon: { width: isTablet ? 24 : 20, height: isTablet ? 24 : 20 },
-  bHudLabel: { color: COLORS.secondary, fontWeight: 'bold', fontSize: isTablet ? 13 : 11 },
-  bHudVal: { color: '#e8d0f0', fontSize: isTablet ? 16 : 13, fontWeight: 'bold' },
+  bHudIcon: { width: isTablet ? 24 : isSmallScreen ? 14 : 20, height: isTablet ? 24 : isSmallScreen ? 14 : 20 },
+  dropProbe: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
+  bHudBtnHot: {
+    borderColor: '#4ade80',
+    borderWidth: 2,
+    backgroundColor: 'rgba(74,222,128,0.28)',
+    shadowColor: '#4ade80',
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.9,
+    shadowRadius: 12,
+    elevation: 10,
+  },
+  bHudLabel: { color: COLORS.secondary, fontWeight: 'bold', fontSize: isTablet ? 13 : isSmallScreen ? 9 : 11 },
+  bHudVal: { color: '#e8d0f0', fontSize: isTablet ? 16 : isSmallScreen ? 11 : 13, fontWeight: 'bold' },
 
   slot: { borderRadius: 8, padding: 2, borderWidth: 1, justifyContent: 'center', alignItems: 'center', flexShrink: 1 },
   slotInner: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: isTablet ? 10 : 6 },
@@ -3203,7 +4046,16 @@ const s = StyleSheet.create({
     borderRadius: 3, marginHorizontal: 4, marginVertical: 3, zIndex: 1,
     width: Math.round(SW * 0.33),
   },
+  playerHeadRow: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 4 },
+  pheadMob: { width: Math.round(SW * 0.42), flexWrap: 'wrap', marginHorizontal: 0, paddingVertical: 1, paddingHorizontal: 3 },
+  pheadNameMob: { fontSize: 8, flexBasis: '100%' },
+  tokenIconMob: { width: 13, height: 13 },
+  tokenValMob: { fontSize: 9, marginRight: 2 },
+  counterMob: { fontSize: 7 },
+  mobSabStrip: { flex: 1, maxHeight: Math.round(TINY_H * 0.95), justifyContent: 'center' },
+  mobSabContent: { alignItems: 'center', gap: 3, paddingHorizontal: 2 },
   pheadName: { color: COLORS.secondary, fontWeight: 'bold', fontSize: 10, flex: 1, textShadowColor: 'rgba(255,215,0,0.3)', textShadowRadius: 4 },
+  deckCount: { color: '#ffd166', fontWeight: '900', fontSize: 9, letterSpacing: 0.5 },
   handCount: { color: '#888', fontSize: 9 },
   oppToggle: {
     backgroundColor: 'rgba(130,88,22,0.4)', borderWidth: 1, borderColor: '#d4b040',
@@ -3289,8 +4141,8 @@ const s = StyleSheet.create({
    confWinner: { color: COLORS.secondary, fontSize: isTablet ? 22 : 18, fontWeight: 'bold', textAlign: 'center', marginVertical: 8 },
    confVs: { color: COLORS.secondary, fontSize: isTablet ? 24 : 20, fontWeight: 'bold', marginVertical: 6 },
    confBtns: { flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap', gap: isTablet ? 12 : 8, marginTop: 8 },
-   confEventName: { color: '#f1c40f', fontSize: isTablet ? 14 : 12, fontWeight: 'bold', textAlign: 'center', marginTop: 4 },
-   confEventFx: { color: '#fff', fontSize: isTablet ? 12 : 10, textAlign: 'center', marginTop: 2, paddingHorizontal: 6 },
+   confSabotageName: { color: '#f1c40f', fontSize: isTablet ? 14 : 12, fontWeight: 'bold', textAlign: 'center', marginTop: 4 },
+   confSabotageFx: { color: '#fff', fontSize: isTablet ? 12 : 10, textAlign: 'center', marginTop: 2, paddingHorizontal: 6 },
    confBtn: { backgroundColor: 'rgba(120,80,20,0.55)', borderWidth: 1, borderColor: '#b89028', borderRadius: 6, paddingVertical: isTablet ? 12 : 10, paddingHorizontal: isTablet ? 22 : 18 },
    confBtnSec: { backgroundColor: 'rgba(30,10,8,0.55)', borderColor: '#5a3a2a' },
    confBtnText: { color: COLORS.secondary, fontWeight: 'bold', fontSize: isTablet ? 16 : 14 },
@@ -3346,6 +4198,7 @@ const tS = StyleSheet.create({
   playerInfo: { alignItems: 'center', marginTop: 6 },
   playerName: { color: COLORS.secondary, fontWeight: 'bold', fontSize: isTablet ? 14 : 12, textAlign: 'center', textShadowColor: 'rgba(255,215,0,0.3)', textShadowRadius: 4 },
   tokenRow: { flexDirection: 'row', alignItems: 'center', marginTop: 5, gap: 3 },
+  deckCount: { color: '#ffd166', fontWeight: '900', fontSize: isTablet ? 11 : 9, marginTop: 2, letterSpacing: 0.5 },
   tokenIcon: { width: isTablet ? 24 : 20, height: isTablet ? 24 : 20 },
   tokenVal: { color: '#fff', fontSize: isTablet ? 15 : 13, fontWeight: 'bold', marginRight: 5 },
 
@@ -3359,8 +4212,26 @@ const tS = StyleSheet.create({
   zoneHandBoxCompact: { marginTop: 6, minHeight: LY.tinyHandH, flexShrink: 1, alignItems: 'center' },
   zoneHandContent: { flexGrow: 1, paddingHorizontal: isTablet ? 6 : 4, gap: isTablet ? Math.round(SW * 0.02) : Math.round(SW * 0.03), alignItems: 'center', flexDirection: 'row', justifyContent: 'center' },
 
-  turnBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: isTablet ? 12 : 8, backgroundColor: 'rgba(130,88,22,0.5)', borderWidth: 1, borderColor: '#d4b040', borderRadius: 8, paddingVertical: isTablet ? 8 : 6, paddingHorizontal: isTablet ? 12 : 8, flexShrink: 0 },
+  turnBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: isTablet ? 12 : 8, backgroundColor: 'rgba(130,88,22,0.5)', borderWidth: 1, borderColor: '#d4b040', borderRadius: 8, paddingVertical: isTablet ? 8 : 6, paddingHorizontal: isTablet ? 12 : 8, flexShrink: 0,  },
+  turnBarMob: { flexWrap: 'wrap', justifyContent: 'center', rowGap: 4 },
   turnCenter: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: isTablet ? 12 : 8 },
+  phaseRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  sabotageStrip: {
+    width: '100%',
+    backgroundColor: 'rgba(130,88,22,0.35)',
+    borderWidth: 1,
+    borderColor: '#d4b040',
+    borderRadius: 8,
+    paddingVertical: 4,
+    marginBottom: 6,
+  },
+  railGroup: { width: '100%', alignItems: 'center' },
+  sabotageStripWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 3,
+  },
   turnCenterCol: { flexDirection: 'column', gap: 2, alignItems: 'center' },
   turnText: { color: COLORS.secondary, fontWeight: 'bold', fontSize: isTablet ? 16 : 12, letterSpacing: 1 },
   turnTextSmall: { fontSize: 10 },

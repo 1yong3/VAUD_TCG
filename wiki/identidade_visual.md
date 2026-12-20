@@ -38,7 +38,7 @@ Formato: Horizontal (Paisagem).
 Moldura: Formato de ingressos de teatro antigos (bordas picotadas) ou panfletos amarelados.
 UI: Foco total nos números de modificadores. Um "ticket" deve exibir claramente grandes numerais vermelhos para penalidades (ex: -2) e verdes/azuis para bônus (ex: +3).
 Mecânica Visual: No tabuleiro, a carta "desliza" para baixo do Herói, deixando apenas a aba do ticket com o bônus amostra.
-🍅 Eventos (A Sabotagem)
+🍅 Sabotagens (A Sabotagem)
 Formato: Quadrado ou forma irregular (ex: um telegrama amassado ou scroll).
 Moldura: Bordas escuras, rústicas ou com marcas de queimado.
 Arte: Focada em ação dinâmica (uma torta no ar, um balde caindo, sombras misteriosas).
@@ -53,5 +53,5 @@ O Timer: Um letreiro vintage no lado direito. Lâmpadas vão estourando uma a um
 O Botão de Ação: Um botão gigante de metal dourado (estilo máquina a vapor) escrito "PRONTO".
 6. Efeitos Visuais (VFX) e Animações
 Entrada de Herói: Ao baixar um Herói, soa um acorde de piano desafinado e fumaça cinematográfica sai da carta.
-Sabotagem (Eventos): Cartas de evento não ficam na mesa. Elas voam da mão e atingem o alvo (ex: animação de uma torta se espatifando na cara do Herói inimigo, tela tremendo levemente).
+Sabotagem (Sabotagens): Cartas de sabotagem não ficam na mesa. Elas voam da mão e atingem o alvo (ex: animação de uma torta se espatifando na cara do Herói inimigo, tela tremendo levemente).
 Limpeza de Palco (Fim de Rodada): Ao final da Rodada, as grandes cortinas laterais se fecham abruptamente cobrindo o tabuleiro com um som de veludo pesado. Quando abrem no segundo seguinte, o palco está completamente limpo.

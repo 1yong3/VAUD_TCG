@@ -9,7 +9,7 @@ namespace Vaudevilla.Api.Models
     {
         Hero,
         Public,
-        Event
+        Sabotage
     }
 
     public class User
@@ -68,7 +68,7 @@ namespace Vaudevilla.Api.Models
         public int BonusT { get; set; }
     }
 
-    public class EventCard : Card
+    public class SabotageCard : Card
     {
         public string Fx { get; set; } = "";  // e.g. "nerfF", "buffAll", "reroll"
         public string? Image { get; set; }

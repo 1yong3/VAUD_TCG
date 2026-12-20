@@ -144,60 +144,96 @@ export const CARD_IMAGES = {
     ap9: require('../../assets/img/cards/public/plateia_animada.png'),
     ap10: require('../../assets/img/cards/public/fa_entusiasta.png'),
   },
-  events: {
+  sabotages: {
     // Set base
-    e1: require('../../assets/img/cards/events/pegadinha.png'),
-    e2: require('../../assets/img/cards/events/show_improvisado.png'),
-    e3: require('../../assets/img/cards/events/torta_na_cara.png'),
-    e4: require('../../assets/img/cards/events/sapato_gigante.png'),
-    e5: require('../../assets/img/cards/events/banana_no_palco.png'),
-    e6: require('../../assets/img/cards/events/medo_do_palco.png'),
-    e7: require('../../assets/img/cards/events/pegadinha.png'),
-    e8: require('../../assets/img/cards/events/bagunça_total.png'),
-    e9: require('../../assets/img/cards/events/grand_finale.png'),
-    e10: require('../../assets/img/cards/events/grande_ilusão.png'),
+    e1: require('../../assets/img/cards/sabotagens/pegadinha.png'),
+    e2: require('../../assets/img/cards/sabotagens/show_improvisado.png'),
+    e3: require('../../assets/img/cards/sabotagens/torta_na_cara.png'),
+    e4: require('../../assets/img/cards/sabotagens/sapato_gigante.png'),
+    e5: require('../../assets/img/cards/sabotagens/banana_no_palco.png'),
+    e6: require('../../assets/img/cards/sabotagens/medo_do_palco.png'),
+    e7: require('../../assets/img/cards/sabotagens/pegadinha.png'),
+    e8: require('../../assets/img/cards/sabotagens/bagunça_total.png'),
+    e9: require('../../assets/img/cards/sabotagens/grand_finale.png'),
+    e10: require('../../assets/img/cards/sabotagens/grande_ilusão.png'),
     // Bingo set
-    eb2: require('../../assets/img/cards/events/confete_infinito.png'),
-    eb3: require('../../assets/img/cards/events/nariz_de_palhaço.png'),
-    eb6: require('../../assets/img/cards/events/piada_improvisada.png'),
-    eb7: require('../../assets/img/cards/events/show_improvisado.png'),
-    eb8: require('../../assets/img/cards/events/grand_finale.png'),
-    eb9: require('../../assets/img/cards/events/banheira_explosiva.png'),
-    eb10: require('../../assets/img/cards/events/risada_contagiante.png'),
-    eb11: require('../../assets/img/cards/events/puxada_estrategica.png'),
-    eb12: require('../../assets/img/cards/events/torta_na_cara.png'),
-    eb13: require('../../assets/img/cards/events/sapato_gigante.png'),
+    eb2: require('../../assets/img/cards/sabotagens/confete_infinito.png'),
+    eb3: require('../../assets/img/cards/sabotagens/nariz_de_palhaço.png'),
+    eb6: require('../../assets/img/cards/sabotagens/piada_improvisada.png'),
+    eb7: require('../../assets/img/cards/sabotagens/show_improvisado.png'),
+    eb8: require('../../assets/img/cards/sabotagens/grand_finale.png'),
+    eb9: require('../../assets/img/cards/sabotagens/banheira_explosiva.png'),
+    eb10: require('../../assets/img/cards/sabotagens/risada_contagiante.png'),
+    eb11: require('../../assets/img/cards/sabotagens/puxada_estrategica.png'),
+    eb12: require('../../assets/img/cards/sabotagens/torta_na_cara.png'),
+    eb13: require('../../assets/img/cards/sabotagens/sapato_gigante.png'),
     // Mandrake set
-    em1: require('../../assets/img/cards/events/hipnose.png'),
-    em2: require('../../assets/img/cards/events/espelhos_misticos.png'),
-    em3: require('../../assets/img/cards/events/cortina_de_fumaca.png'),
-    em4: require('../../assets/img/cards/events/banheira_explosiva.png'),
-    em5: require('../../assets/img/cards/events/grande_trapaça.png'),
-    em6: require('../../assets/img/cards/events/maos_invisiveis.png'),
-    em7: require('../../assets/img/cards/events/manipular_destino.png'),
-    em8: require('../../assets/img/cards/events/publico_comprado.png'),
-    em9: require('../../assets/img/cards/events/contrato_exclusivo.png'),
-    em10: require('../../assets/img/cards/events/grande_ilusão.png'),
+    em1: require('../../assets/img/cards/sabotagens/hipnose.png'),
+    em2: require('../../assets/img/cards/sabotagens/espelhos_misticos.png'),
+    em3: require('../../assets/img/cards/sabotagens/cortina_de_fumaca.png'),
+    em4: require('../../assets/img/cards/sabotagens/banheira_explosiva.png'),
+    em5: require('../../assets/img/cards/sabotagens/grande_trapaça.png'),
+    em6: require('../../assets/img/cards/sabotagens/maos_invisiveis.png'),
+    em7: require('../../assets/img/cards/sabotagens/manipular_destino.png'),
+    em8: require('../../assets/img/cards/sabotagens/publico_comprado.png'),
+    em9: require('../../assets/img/cards/sabotagens/contrato_exclusivo.png'),
+    em10: require('../../assets/img/cards/sabotagens/grande_ilusão.png'),
     // Grogg set
-    eg2: require('../../assets/img/cards/events/piada_improvisada.png'),
-    eg3: require('../../assets/img/cards/events/sapato_gigante.png'),
-    eg4: require('../../assets/img/cards/events/show_improvisado.png'),
-    eg8: require('../../assets/img/cards/events/grande_trapaça.png'),
-    eg9: require('../../assets/img/cards/events/banana_no_palco.png'),
-    eg10: require('../../assets/img/cards/events/banana_no_palco.png'),
-    eg11: require('../../assets/img/cards/events/pegadinha.png'),
-    eg12: require('../../assets/img/cards/events/risada_contagiante.png'),
-    eg13: require('../../assets/img/cards/events/bagunça_total.png'),
+    eg2: require('../../assets/img/cards/sabotagens/piada_improvisada.png'),
+    eg3: require('../../assets/img/cards/sabotagens/sapato_gigante.png'),
+    eg4: require('../../assets/img/cards/sabotagens/show_improvisado.png'),
+    eg8: require('../../assets/img/cards/sabotagens/grande_trapaça.png'),
+    eg9: require('../../assets/img/cards/sabotagens/banana_no_palco.png'),
+    eg10: require('../../assets/img/cards/sabotagens/banana_no_palco.png'),
+    eg11: require('../../assets/img/cards/sabotagens/pegadinha.png'),
+    eg12: require('../../assets/img/cards/sabotagens/risada_contagiante.png'),
+    eg13: require('../../assets/img/cards/sabotagens/bagunça_total.png'),
     // Pedro set
-    ep1: require('../../assets/img/cards/events/artista_de_rua.png'),
-    ep2: require('../../assets/img/cards/events/publico_comprado.png'),
-    ep3: require('../../assets/img/cards/events/pegadinha.png'),
-    ep4: require('../../assets/img/cards/events/risada_contagiante.png'),
-    ep5: require('../../assets/img/cards/events/banana_no_palco.png'),
-    ep6: require('../../assets/img/cards/events/bagunça_total.png'),
-    ep7: require('../../assets/img/cards/events/medo_do_palco.png'),
-    ep8: require('../../assets/img/cards/events/show_improvisado.png'),
-    ep9: require('../../assets/img/cards/events/risada_contagiante.png'),
-    ep10: require('../../assets/img/cards/events/publico_comprado.png'),
+    ep1: require('../../assets/img/cards/sabotagens/artista_de_rua.png'),
+    ep2: require('../../assets/img/cards/sabotagens/publico_comprado.png'),
+    ep3: require('../../assets/img/cards/sabotagens/pegadinha.png'),
+    ep4: require('../../assets/img/cards/sabotagens/risada_contagiante.png'),
+    ep5: require('../../assets/img/cards/sabotagens/banana_no_palco.png'),
+    ep6: require('../../assets/img/cards/sabotagens/bagunça_total.png'),
+    ep7: require('../../assets/img/cards/sabotagens/medo_do_palco.png'),
+    ep8: require('../../assets/img/cards/sabotagens/show_improvisado.png'),
+    ep9: require('../../assets/img/cards/sabotagens/risada_contagiante.png'),
+    ep10: require('../../assets/img/cards/sabotagens/publico_comprado.png'),
   },
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ARTE DOS HERÓIS (sem a moldura da carta)
+//
+// Os arquivos de `c_recorte/` são só o retrato do herói. O painel de combate
+// usa essa arte; os `h*`/aliases caem no mesmo retrato porque apontam para a
+// mesma imagem de carta.
+// ─────────────────────────────────────────────────────────────────────────────
+const HERO_ART_BY_ALIAS = {
+  bingo: require('../../assets/img/cards/c_recorte/bigo_rec.png'),
+  pipoca: require('../../assets/img/cards/c_recorte/pipoca_rec.png'),
+  malabaris: require('../../assets/img/cards/c_recorte/palhaço_malabares.png'),
+  mandrake: require('../../assets/img/cards/c_recorte/mandrake_rec.png'),
+  magico_misterio: require('../../assets/img/cards/c_recorte/mage_mistic_rec.png'),
+  magico_do_confete: require('../../assets/img/cards/c_recorte/magico_confete_rec.png'),
+  sombras: require('../../assets/img/cards/c_recorte/mestre_sombras_rec.png'),
+  ferrugem: require('../../assets/img/cards/c_recorte/mime_ferrugem_rec.png'),
+  grogg: require('../../assets/img/cards/c_recorte/grogg.png'),
+  charco: require('../../assets/img/cards/c_recorte/charco_rec.png'),
+  tagarela: require('../../assets/img/cards/c_recorte/mimico_tagarela.png'),
+  maskel: require('../../assets/img/cards/c_recorte/maskel_rec.png'),
+  wwe_mimico: require('../../assets/img/cards/c_recorte/mimico_mascara.png'),
+  mimico_silencio: require('../../assets/img/cards/c_recorte/mimico_silencio.png'),
+};
+
+/**
+ * Retrato do herói (arte pura, sem carta). Retorna null quando o herói ainda
+ * não tem arte recortada — aí o chamador usa a imagem da carta como fallback.
+ */
+export const getHeroArt = (id) => {
+  if (!id) return null;
+  const target = CARD_IMAGES.herois?.[id];
+  if (!target) return null;
+  const alias = Object.keys(HERO_ART_BY_ALIAS).find((key) => CARD_IMAGES.herois[key] === target);
+  return alias ? HERO_ART_BY_ALIAS[alias] : null;
 };

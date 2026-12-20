@@ -34,7 +34,7 @@ function playTrack(index) {
   try {
     player.muted = muted;
     player.replace(TRACKS[currentIndex]);
-    player.play();
+    if (!muted) player.play();
   } catch (e) {
     console.warn('BackgroundMusic playTrack error:', e);
   }
@@ -55,8 +55,9 @@ function playRandomNext() {
 export async function startBackgroundMusic() {
   const lib = getAudioLib();
   if (!lib) return;
+  if (muted) return; // do not (re)start while muted
   if (started && player) {
-    try { player.play(); } catch (e) {}
+    try { if (!muted) player.play(); } catch (e) {}
     return;
   }
   if (!started) {
@@ -88,7 +89,11 @@ export function stopBackgroundMusic() {
 export function setMusicMuted(mutedValue) {
   muted = !!mutedValue;
   if (player) {
-    try { player.muted = muted; } catch (e) {}
+    try {
+      player.muted = muted;
+      if (muted) player.pause();
+      else player.play();
+    } catch (e) {}
   }
   muteListeners.forEach((cb) => cb(muted));
 }
@@ -106,7 +111,10 @@ export function onMuteChange(cb) {
 export function ensureWebAutoplay() {
   if (Platform.OS !== 'web' || webListenerAttached || typeof document === 'undefined') return;
   webListenerAttached = true;
-  const unlock = () => startBackgroundMusic();
+  const unlock = () => {
+    if (muted) return; // respect mute; user can unmute via button
+    startBackgroundMusic();
+  };
   document.addEventListener('pointerdown', unlock, { once: true });
   document.addEventListener('keydown', unlock, { once: true });
 }

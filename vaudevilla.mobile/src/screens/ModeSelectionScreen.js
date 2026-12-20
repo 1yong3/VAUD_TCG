@@ -24,6 +24,7 @@ const ModeSelectionScreen = ({ route, navigation }) => {
 
   const loadEquippedDeck = async () => {
     try {
+      if (!API_DECKS_URL) throw new Error('API de decks não configurada');
       const res = await fetch(`${API_DECKS_URL}/equipped/${userId}`);
       if (res.ok) {
         const data = await res.json();
@@ -42,7 +43,7 @@ const ModeSelectionScreen = ({ route, navigation }) => {
 
   const handleVsMachine = () => {
     if (equippedDeck && equippedDeck.cards && equippedDeck.cards.length > 0) {
-      const typeMap = { 0: 'Hero', 1: 'Public', 2: 'Event' };
+      const typeMap = { 0: 'Hero', 1: 'Public', 2: 'Sabotage' };
       const normalizedCards = equippedDeck.cards.map(c => ({
         ...c, _type: typeMap[c.type] || c._type || c.type || 'Hero'
       }));

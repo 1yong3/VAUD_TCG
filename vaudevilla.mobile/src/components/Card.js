@@ -51,15 +51,17 @@ const TINY_H = Math.round(SH * 0.10);
 // Proporção de carta TCG (63.5 x 88.9 mm ≈ 1:1.4): a largura deriva da altura
 // para nunca distorcer para formato quadrado em telas largas.
 const FULL_CARD_RATIO = 1.4;
-const FULL_CARD_H = V(169);
+const FULL_CARD_H = V(SW < 768 ? 152 : 169); // no celular cabem 3 por linha na grade
 const FULL_CARD_W = Math.round(FULL_CARD_H / FULL_CARD_RATIO);
 
-const Card = ({ title, type, description, attributes, heroClass, compact, tiny, audBonuses, image, scale = 1 }) => {
+const clampNum = (v, min, max) => Math.max(min, Math.min(max, v));
+
+const Card = ({ title, type, description, attributes, heroClass, compact, tiny, audBonuses, image, scale = 1, width, height, nameLines = 1, attrScale = 1, fullDesc = false }) => {
   const isHero = type === 'Hero' || type === 0 || type === 'hero';
   const isPublic = type === 'Public' || type === 1 || type === 'Audience' || type === 'audience';
-  const isEvent = !isHero && !isPublic;
+  const isSabotage = !isHero && !isPublic;
 
-  // ── Tiny mode (events in hand, minimal) ──
+  // ── Tiny mode (sabotages in hand, minimal) ──
   if (tiny) {
     const tinyMods = getAttrMods(attributes);
     const tw = Math.round(Math.max(24, CARD_W * scale));
@@ -81,69 +83,69 @@ const Card = ({ title, type, description, attributes, heroClass, compact, tiny, 
 
   // ── Compact mode (hand / stage display) ──
   if (compact) {
-    const cw = (isHero || isPublic ? STAGE_W : CARD_W) * scale;
-    const ch = (isHero || isPublic ? STAGE_H : CARD_H) * scale;
+    const cw = Math.round(width ?? ((isHero || isPublic ? STAGE_W : CARD_W) * scale));
+    const ch = Math.round(height ?? ((isHero || isPublic ? STAGE_H : CARD_H) * scale));
     const typeBg = isHero ? '#3a2a20' : isPublic ? '#1a1a2a' : '#2a1a1a';
     const typeBorder = isHero ? '#8a7a5a' : isPublic ? '#3a5a9a' : '#8a3a3a';
-    const typeLabel = isHero
-      ? (heroClass || (attributes?.classDisplay || attributes?.clss || 'Hero'))
-      : isPublic ? '🎟️' : '🎭';
-    const nameFs = 13;
-    const typeFs = 10;
-    const statFs = 15;
-    const modFs = 12;
-    const descFs = 10;
+    // Every compact card scales its own typography from its width, so no
+    // label, stat or icon can ever be clipped by a narrow hand card.
+    const nameFs = Math.round(clampNum(cw * 0.16, 7, 14));
+    const statFs = Math.round(clampNum(cw * 0.2, 8, 16));
+    const modFs = Math.round(clampNum(cw * 0.14, 7, 12));
+    const descFs = Math.round(clampNum(cw * 0.12, 6, 10));
+    const iconSz = Math.round(clampNum(cw * 0.15, 8, 16));
+    const inset = Math.max(2, Math.round(cw * 0.04));
+    const radius = Math.max(4, Math.round(cw * 0.06));
+    const stats = [
+      { key: 'f', val: attributes?.fame ?? attributes?.f ?? 0, color: '#ffd700', img: require('../../assets/game/atributo_fama.png') },
+      { key: 'c', val: attributes?.charisma ?? attributes?.c ?? 0, color: '#c084fc', img: require('../../assets/game/atributo_carisma.png') },
+      { key: 'i', val: attributes?.improv ?? attributes?.i ?? 0, color: '#60a5fa', img: require('../../assets/game/atributo_improviso.png') },
+      { key: 't', val: attributes?.technique ?? attributes?.t ?? 0, color: '#94a3b8', img: require('../../assets/game/atributo_tecnica.png') },
+    ];
     return (
-      <View style={[cs.compact, { width: cw, height: ch, backgroundColor: typeBg, borderColor: typeBorder }]}>
+      <View style={[cs.compact, { width: cw, height: ch, backgroundColor: typeBg, borderColor: typeBorder, borderRadius: radius }]}>
         {/* Middle art with name overlay */}
         <View style={cs.compMid}>
           {image ? (
             <Image source={image} style={cs.compImage} resizeMode="cover" />
           ) : null}
           {/* Name overlay on top of image */}
-          <View style={cs.compNameOverlay}>
-            <View style={cs.compNameWrap}>
+          <View style={[cs.compNameOverlay, { top: inset, left: inset, right: inset }]}>
+            <View style={[cs.compNameWrap, { paddingVertical: Math.max(1, Math.round(ch * 0.015)), paddingHorizontal: inset }]}>
               <Text style={[cs.compNameText, { fontSize: nameFs }]} numberOfLines={1}>{title}</Text>
             </View>
           </View>
         </View>
         {/* Bottom content */}
-        <View style={[cs.compBottom, { paddingVertical: isHero ? 6 : 4 }]}>
-          {isHero && (() => {
-            const f = attributes?.fame ?? attributes?.f ?? 0;
-            const c = attributes?.charisma ?? attributes?.c ?? 0;
-            const i = attributes?.improv ?? attributes?.i ?? 0;
-            const t = attributes?.technique ?? attributes?.t ?? 0;
-            return (
-              <View style={cs.compBotRow}>
-                {[
-                  { key: 'f', val: f, color: '#ffd700', img: require('../../assets/game/atributo_fama.png') },
-                  { key: 'c', val: c, color: '#c084fc', img: require('../../assets/game/atributo_carisma.png') },
-                  { key: 'i', val: i, color: '#60a5fa', img: require('../../assets/game/atributo_improviso.png') },
-                  { key: 't', val: t, color: '#94a3b8', img: require('../../assets/game/atributo_tecnica.png') },
-                ].map(({ key, val, color, img }) => {
-                  const bonus = audBonuses?.[key] || 0;
-                  return (
-                    <View key={key} style={cs.compStatCell}>
-                      <Image source={img} style={cs.compAttrIcon} />
-                      <Text style={[cs.compStat, { fontSize: statFs, color }]}>{val}</Text>
-                      {bonus !== 0 && (
-                        <Text style={[cs.compAudBonus, { color: bonus > 0 ? '#4ade80' : '#ff4444' }]}>{bonus > 0 ? '+' : ''}{bonus}</Text>
-                      )}
-                    </View>
-                  );
-                })}
-              </View>
-            );
-          })()}
+        <View style={[cs.compBottom, { paddingVertical: Math.max(2, Math.round(ch * 0.035)), paddingHorizontal: Math.max(2, Math.round(cw * 0.03)) }]}>
+          {isHero && (
+            <View style={[cs.compStatsGrid, { gap: Math.max(2, Math.round(cw * 0.03)) }]}>
+              {[0, 1].map(row => (
+                <View key={row} style={[cs.compStatRow, { gap: Math.max(1, Math.round(cw * 0.02)) }]}>
+                  {stats.slice(row * 2, row * 2 + 2).map(({ key, val, color, img }) => {
+                    const bonus = audBonuses?.[key] || 0;
+                    return (
+                      <View key={key} style={cs.compStatCell}>
+                        <Image source={img} style={[cs.compAttrIcon, { width: iconSz, height: iconSz }]} />
+                        <Text style={[cs.compStat, { fontSize: statFs, color }]}>{val}</Text>
+                        {bonus !== 0 && (
+                          <Text style={[cs.compAudBonus, { color: bonus > 0 ? '#4ade80' : '#ff4444', fontSize: Math.max(6, Math.round(statFs * 0.6)) }]}>{bonus > 0 ? '+' : ''}{bonus}</Text>
+                        )}
+                      </View>
+                    );
+                  })}
+                </View>
+              ))}
+            </View>
+          )}
           {isPublic && (() => {
             const mods = getAttrMods(attributes);
             return mods.length > 0 ? (
-              <ModsGrid mods={mods} rowStyle={cs.compBotRow} cellStyle={cs.compStatCell} iconStyle={cs.compAttrIcon} valStyle={[cs.compMod, { fontSize: modFs }]} />
-            ) : <Text style={[cs.compNoBonus, { fontSize: isHero ? 11 : 9 }]}>—</Text>;
+              <ModsGrid mods={mods} rowStyle={[cs.compBotRow, { gap: Math.max(2, Math.round(cw * 0.03)) }]} cellStyle={cs.compStatCell} iconStyle={[cs.compAttrIcon, { width: iconSz, height: iconSz }]} valStyle={[cs.compMod, { fontSize: modFs }]} />
+            ) : <Text style={[cs.compNoBonus, { fontSize: Math.max(7, Math.round(cw * 0.12)) }]}>—</Text>;
           })()}
-          {isEvent && (
-            <Text style={[cs.compDesc, { fontSize: descFs }]} numberOfLines={1}>{description || '—'}</Text>
+          {isSabotage && (
+            <Text style={[cs.compDesc, { fontSize: descFs }]} numberOfLines={2}>{description || '—'}</Text>
           )}
         </View>
       </View>
@@ -165,7 +167,7 @@ const Card = ({ title, type, description, attributes, heroClass, compact, tiny, 
 
       {/* Nome por cima da imagem */}
       <View style={cs.cardNameOverlay}>
-        <Text style={cs.cardName} numberOfLines={1}>{title || '?'}</Text>
+        <Text style={cs.cardName} numberOfLines={nameLines}>{title || '?'}</Text>
       </View>
 
       {/* Conteúdo inferior (atributos/efeito) por cima da imagem */}
@@ -177,14 +179,16 @@ const Card = ({ title, type, description, attributes, heroClass, compact, tiny, 
         const t = attributes?.technique ?? attributes?.t ?? 0;
         const val = { f, c, i, t };
         const color = { f: '#ffd700', c: '#c084fc', i: '#60a5fa', t: '#94a3b8' };
+        const iconSz = Math.round(16 * attrScale);
+        const valSz = Math.round(14 * attrScale);
         return (
           <View style={cs.compModsWrap}>
             {[['f','c'],['i','t']].map((row, ri) => (
               <View key={ri} style={cs.bottomRow}>
                 {row.map(k => (
                   <View key={k} style={cs.statCell}>
-                    <Image source={ATTR_ICONS[k]} style={cs.statIcon} />
-                    <Text style={[cs.statVal, { color: color[k] }]}>{val[k]}</Text>
+                    <Image source={ATTR_ICONS[k]} style={[cs.statIcon, { width: iconSz, height: iconSz }]} />
+                    <Text style={[cs.statVal, { color: color[k], fontSize: valSz }]}>{val[k]}</Text>
                   </View>
                 ))}
               </View>
@@ -195,19 +199,30 @@ const Card = ({ title, type, description, attributes, heroClass, compact, tiny, 
 
       {isPublic && (() => {
         const mods = getAttrMods(attributes);
+        const iconSz = Math.round(16 * attrScale);
         return mods.length > 0 ? (
-          <ModsGrid mods={mods} rowStyle={cs.bottomRow} cellStyle={cs.statCell} iconStyle={cs.statIcon} valStyle={cs.bonusMod} />
+          <ModsGrid mods={mods} rowStyle={cs.bottomRow} cellStyle={cs.statCell} iconStyle={[cs.statIcon, { width: iconSz, height: iconSz }]} valStyle={[cs.bonusMod, { fontSize: Math.round(12 * attrScale) }]} />
         ) : <View style={cs.bottomRow}><Text style={{ color: '#888', fontSize: 10, fontStyle: 'italic' }}>sem bônus</Text></View>;
       })()}
 
-      {isEvent && (() => {
+      {isSabotage && (() => {
         const mods = getAttrMods(attributes);
-        return mods.length > 0 ? (
-          <ModsGrid mods={mods} rowStyle={cs.bottomRow} cellStyle={cs.statCell} iconStyle={cs.statIcon} valStyle={cs.bonusMod} />
-        ) : (
-          <View style={cs.bottomRow}>
-            <Text style={cs.eventDesc} numberOfLines={2}>{description || '—'}</Text>
-          </View>
+        const iconSz = Math.round(16 * attrScale);
+        return (
+          <>
+            {mods.length > 0 ? (
+              <ModsGrid mods={mods} rowStyle={cs.bottomRow} cellStyle={cs.statCell} iconStyle={[cs.statIcon, { width: iconSz, height: iconSz }]} valStyle={[cs.bonusMod, { fontSize: Math.round(12 * attrScale) }]} />
+            ) : (
+              <View style={cs.bottomRow}>
+                <Text style={[cs.sabotageDesc, fullDesc && cs.sabotageDescFull]} numberOfLines={fullDesc ? undefined : 2}>{description || '—'}</Text>
+              </View>
+            )}
+            {fullDesc && mods.length > 0 && !!description && (
+              <View style={cs.bottomRow}>
+                <Text style={cs.sabotageDescFull}>{description}</Text>
+              </View>
+            )}
+          </>
         );
       })()}
       </View>
@@ -244,16 +259,17 @@ const cs = StyleSheet.create({
   bottomRow: {
     flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 3,
     paddingVertical: 4, paddingHorizontal: 2,
-    backgroundColor: 'rgba(0,0,0,0.65)', minHeight: 26, flexWrap: 'wrap',
+    backgroundColor: 'rgba(0,0,0,0.65)', minHeight: 26, flexWrap: 'nowrap',
   },
 
-  statCell: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 2, backgroundColor: 'rgba(255,255,255,0.08)', borderRadius: 3, paddingVertical: 1, paddingHorizontal: 3 },
+  statCell: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 2, backgroundColor: 'rgba(255,255,255,0.08)', borderRadius: 3, paddingVertical: 1, paddingHorizontal: 3, flexShrink: 1, minWidth: 0 },
   statVal: { fontSize: 14, fontWeight: 'bold' },
   statIcon: { width: 16, height: 16, resizeMode: 'contain' },
   bonusMod: { fontSize: 12, fontWeight: 'bold', paddingHorizontal: 4 },
-  eventDesc: { color: '#c4b5fd', fontSize: 10, textAlign: 'center', fontStyle: 'italic' },
+  sabotageDesc: { color: '#c4b5fd', fontSize: 10, textAlign: 'center', fontStyle: 'italic' },
+  sabotageDescFull: { color: '#c4b5fd', fontSize: 8, lineHeight: 11, textAlign: 'center', fontStyle: 'italic' },
 
-  // Tiny cards (events in hand)
+  // Tiny cards (sabotages in hand)
   tinyCard: {
     width: CARD_W, height: TINY_H,
     borderWidth: 1.5, borderColor: '#8a3a3a',
@@ -287,7 +303,9 @@ const cs = StyleSheet.create({
   },
   compBotRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 4 },
   compModsWrap: { alignItems: 'center', justifyContent: 'center' },
-  compStatCell: { flexDirection: 'column', alignItems: 'center', gap: 0 },
+  compStatsGrid: { alignItems: 'center', justifyContent: 'center' },
+  compStatRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center' },
+  compStatCell: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 1 },
   compStat: { fontWeight: 'bold' },
   compAttrIcon: { width: 13, height: 13, resizeMode: 'contain' },
   compAudBonus: { fontSize: 9, fontWeight: 'bold' },

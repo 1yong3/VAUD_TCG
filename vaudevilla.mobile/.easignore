@@ -1,14 +1,41 @@
 node_modules/
 .expo/
+.expo-shared/
 .claude/
 dist/
 inspect/
 android_backup/
+android_bak_*/
+
 assets/img/img_cards(naousar)/
 
 *.zip
-*.rar
 *.7z
+*.rar
+*.tar
+*.gz
 
 .git/
 
+bin/
+obj/
+.vs/
+logs/
+*.log
+.env
+.env.*
+.cache/
+.parcel-cache/
+.vscode/
+.idea/
+.DS_Store
+.Trash-*
+Thumbs.db
+tmp/
+temp/
+build/
+release/
+
+android/app/build/
+ios/build/
+web-build/
